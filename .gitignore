@@ -1,0 +1,28 @@
+# Runtime-Artefakte (zur Laufzeit erzeugt, nicht versioniert) - nur .gitkeep halten
+runtime/*
+!runtime/.gitkeep
+incidents/simulations/**/out/
+
+# Secrets / sensible Artefakte
+.env
+*.key
+*.pem
+*.sqlite
+*.db
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.venv*/
+*.egg-info/
+build/
+dist/
+.coverage
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

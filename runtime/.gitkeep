@@ -1,0 +1,3 @@
+# Dieser Platzhalter haelt das runtime-Verzeichnis im Repo.
+# Die konkreten Artefakte (gate_state.json, audit.jsonl, metrics.sqlite,
+# evidence/, reports/) sind zur Laufzeit erzeugt und via .gitignore ausgenommen.

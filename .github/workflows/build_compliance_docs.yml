@@ -1,0 +1,32 @@
+name: Build Compliance Docs
+
+# Erzeugt die technische Dokumentation (Art. 11 / Anhang IV) und stellt sie als
+# Artefakt bereit. Manuell ausloesbar ueber workflow_dispatch.
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-docs:
+    name: Anhang-IV-Dokumentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # fuer git describe / Metadaten
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Doku generieren
+        run: python compliance/docs_gen/build_tech_doc.py --out runtime/reports/annex_iv.md
+      - name: Artefakt hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: annex-iv-technical-documentation
+          path: runtime/reports/annex_iv.md

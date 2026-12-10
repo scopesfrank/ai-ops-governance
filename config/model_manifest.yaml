@@ -1,0 +1,12 @@
+# Freigegebene Modell-/Embedding-/Prompt-Konfiguration (Vendor- & Modellrisiko).
+# Aenderungen an dieser Datei triggern das CI-Eval-Gate (.github/workflows/eval_gate.yml).
+model_name: qwen2.5:3b
+provider: ollama-local
+version: "1.0.0"
+embedding_model: bge-m3
+embedding_dim: 1024
+prompt_sha256: ""            # wird zur Laufzeit aus dem System-Prompt berechnet
+approved: true
+approved_by: "operator:frank"
+approved_at: "2026-12-01"
+eval_baseline: "evals/baseline_scores.json"

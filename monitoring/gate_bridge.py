@@ -1,0 +1,111 @@
+"""Hermes-Gate-Contract: Export des Drift-Gate-Zustands fuer die Orchestrierung.
+
+Contract-Format folgt der ``BASELINE/OPEN/CLOSED/ERROR``-Disziplin aus
+``hermes-governance-framework`` und erweitert sie um ``DEGRADED`` (Warnstufe).
+
+``runtime/gate_state.json`` ist HMAC-SHA256-signiert und hash-verkettet
+(``prev_hash`` -> ``hash``). Hermes blockiert bei ``CLOSED`` (und fail-closed
+bei ``ERROR``) und leitet bei ``DEGRADED`` auf einen sicheren Fallback.
+"""
+from __future__ import annotations
+
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from core.config import RUNTIME_DIR
+from core.hashing import canonical_sha256, hmac_sign, hmac_verify, load_or_create_key
+from core.models import GateSnapshot, GateState
+
+DEFAULT_GATE_PATH = RUNTIME_DIR / "gate_state.json"
+DEFAULT_KEY_PATH = RUNTIME_DIR / "gate.key"
+
+CONTRACT_NAME = "hermes-governance/gate-state"
+CONTRACT_VERSION = "1.0"
+
+
+class GateStateContract(BaseModel):
+    contract: str = CONTRACT_NAME
+    version: str = CONTRACT_VERSION
+    gate: str
+    state: GateState
+    action_authorized: bool
+    hard_block: bool
+    reason: str
+    metrics: list[dict[str, Any]] = Field(default_factory=list)
+    window_size: int = 0
+    window_n: int = 0
+    sequence: int = 0
+    prev_hash: str = ""
+    updated_at_utc: str = ""
+    signature: str = ""
+    hash: str = ""
+
+
+def _base_fields(contract: dict[str, Any]) -> dict[str, Any]:
+    """Signaturbasis: alle Felder ausser ``signature`` und ``hash``."""
+    return {k: v for k, v in contract.items() if k not in ("signature", "hash")}
+
+
+def build_contract(snapshot: GateSnapshot, prev: dict[str, Any] | None, key: bytes) -> dict[str, Any]:
+    sequence = (int(prev.get("sequence", 0)) + 1) if prev else 1
+    prev_hash = str(prev.get("hash", "")) if prev else ""
+    base = {
+        "contract": CONTRACT_NAME,
+        "version": CONTRACT_VERSION,
+        "gate": snapshot.gate,
+        "state": snapshot.state.value,
+        "action_authorized": snapshot.action_authorized,
+        "hard_block": snapshot.hard_block,
+        "reason": snapshot.reason,
+        "metrics": [m.model_dump(mode="json") for m in snapshot.metrics],
+        "window_size": snapshot.window_size,
+        "window_n": snapshot.window_n,
+        "sequence": sequence,
+        "prev_hash": prev_hash,
+        "updated_at_utc": snapshot.updated_at_utc.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+    signature = hmac_sign(base, key)
+    record = {**base, "signature": signature}
+    record["hash"] = canonical_sha256(record)
+    return record
+
+
+def verify_contract(record: dict[str, Any], key: bytes) -> bool:
+    sig = record.get("signature", "")
+    if not hmac_verify(_base_fields(record), sig, key):
+        return False
+    expected = canonical_sha256({**_base_fields(record), "signature": sig})
+    return expected == record.get("hash", "")
+
+
+def write_gate_state(
+    snapshot: GateSnapshot,
+    path: str | Path | None = None,
+    key_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Schreibt den signierten Gate-Contract atomar (tmp -> os.replace)."""
+    p = Path(path or DEFAULT_GATE_PATH)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    key = load_or_create_key(key_path or DEFAULT_KEY_PATH)
+    prev = read_gate_state(p) if p.exists() else None
+    record = build_contract(snapshot, prev, key)
+    tmp = p.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, p)
+    return record
+
+
+def read_gate_state(path: str | Path | None = None) -> dict[str, Any]:
+    p = Path(path or DEFAULT_GATE_PATH)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def hermes_should_block(state: str | GateState) -> bool:
+    """Bei ``CLOSED`` hart blocken; ``ERROR`` fail-closed ebenfalls blocken."""
+    val = state.value if isinstance(state, GateState) else str(state)
+    return val in (GateState.CLOSED.value, GateState.ERROR.value)

@@ -1,0 +1,79 @@
+{# Technische Dokumentation - Anhang IV (EU AI Act) #}
+# Technische Dokumentation (EU AI Act, Art. 11 & Anhang IV)
+
+> **System:** {{ system_name }}
+> **Version:** {{ system_version }} · **Erzeugt:** {{ generated_at }}
+> **Git-Commit:** `{{ git.commit }}` (Branch `{{ git.branch }}`, {{ git.describe }})
+
+Diese Dokumentation wird teilweise automatisch aus Git-Metadaten,
+`config/model_manifest.yaml`, `config/thresholds.yaml`, den letzten
+Eval-Ergebnissen und der Incident-Statistik befuellt.
+
+## 1. Allgemeine Beschreibung des KI-Systems
+
+| Feld | Wert |
+|---|---|
+| Systemname | {{ system_name }} |
+| Zweck | Lokales RAG-Assistenten-System mit Governance-Gates |
+| Betreiber | {{ operator }} |
+| Rechtsrahmen | EU AI Act (Art. 11, 12, 14, 72, 73 / Anhang IV) |
+
+## 2. Bestandteile des Systems
+
+- **RAG-Pipeline** (`local-rag-rbac`): Ingest -> Store -> RBAC-Retrieval -> grounded Generation.
+- **Monitoring** (`monitoring/`): Drift- & Qualitaetsmonitoring, Gate-Zustandsmaschine.
+- **Gates** (`evals/`): Evaluations-Suite mit Regression-Gate in der CI.
+- **Incident-Prozess** (`incidents/`): Klassifizierung, Runbooks, Simulation.
+
+## 3. Modell & Konfiguration (freigegeben)
+
+| Feld | Wert |
+|---|---|
+| Modell | {{ model.model_name }} |
+| Provider | {{ model.provider }} |
+| Modell-Version | {{ model.version }} |
+| Embedding-Modell | {{ model.embedding_model }} ({{ model.embedding_dim }} dim) |
+| Prompt-SHA256 | {{ model.prompt_sha256 or '(nicht gesetzt)' }} |
+| Freigegeben | {{ "ja" if model.approved else "NEIN" }} von {{ model.approved_by or '-' }} am {{ model.approved_at or '-' }} |
+
+## 4. Qualitaets- & Risikomanagement (Schwellenwerte)
+
+| Metrik | Warn | Kritisch | Richtung |
+|---|---|---|---|
+{% for name, spec in thresholds.metrics.items() -%}
+| {{ name }} | {{ spec.warn }} | {{ spec.critical }} | {{ spec.direction }} |
+{% endfor %}
+- Fenstergroesse: {{ thresholds.window.size }} Anfragen · Relevanz-Cutoff: {{ thresholds.relevance.cutoff }}
+- Hysterese (Erholung): {{ thresholds.hysteresis.recovery_margin }}
+
+## 5. Letzte Evaluationsergebnisse
+
+{% if eval_scores -%}
+| Metrik | Wert |
+|---|---|
+{% for k, v in eval_scores.items() -%}
+| {{ k }} | {{ v }} |
+{% endfor %}
+{% else -%}
+Keine Eval-Ergebnisse vorhanden (Baseline fehlt).
+{% endif %}
+
+## 6. Protokollierung & menschliche Aufsicht
+
+- **Art. 12:** Append-only, hash-verkettetes Audit-Log (`runtime/logs/audit.jsonl`).
+- **Art. 14:** Begruendeter Freigabe-/Override-Schritt (`compliance/human_oversight.py`).
+
+## 7. Incident-Statistik
+
+- Erfasste Incidents: {{ incident_stats.count }}
+{% for inc in incident_stats['items'] -%}
+- {{ inc.id }} [{{ inc.severity }}] {{ inc.title }} - {{ inc.status }}
+{% endfor %}
+
+## 8. Post-Market-Monitoring
+
+- Periodische Berichte: `runtime/reports/pmm_YYYY-MM.md` (Art. 72).
+- Melderegeln & Fristen: `config/ai_act_rules.yaml`, `compliance/incident_triage.py` (Art. 73).
+
+---
+*Teilautomatisch erzeugt. Vor Verwendung fachlich pruefen und freigeben.*

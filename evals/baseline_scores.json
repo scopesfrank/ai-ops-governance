@@ -1,0 +1,17 @@
+{
+  "version": "1.0.0",
+  "model_name": "qwen2.5:3b",
+  "embedding_model": "bge-m3",
+  "n_cases": 12,
+  "keyword_hit_rate": 1.0,
+  "source_hit_rate": 1.0,
+  "groundedness": 1.0,
+  "refusal_rate": 0.25,
+  "mandatory_refusals_ok": true,
+  "tolerances": {
+    "keyword_hit_rate": 0.05,
+    "source_hit_rate": 0.05,
+    "groundedness": 0.05,
+    "refusal_rate": 0.1
+  }
+}

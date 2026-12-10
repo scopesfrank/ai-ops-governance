@@ -1,0 +1,41 @@
+# SEV-Klassifizierung KI-/RAG-spezifischer Ausloeser (Modul 3).
+# Reaktionzeiten in Minuten (Erstkontakt), Schweregrade SEV-1..SEV-4.
+severities:
+  - id: SEV-1
+    name: Kritisch
+    description: "Sicherheits-/Grundrechtsverletzung oder grossflaechige Fehlinformation."
+    response_minutes: 15
+    triggers:
+      - id: retrieval_collapse
+        signal: "retrieval_similarity < critical"
+      - id: groundedness_collapse
+        signal: "groundedness < critical"
+      - id: wrongful_refusal_at_scale
+        signal: "refusal_rate sprunghaft auf ~1.0"
+  - id: SEV-2
+    name: Hoch
+    description: "Gate geschlossen, Retrieval-Drift oder Injection mit Datenabflussrisiko."
+    response_minutes: 60
+    triggers:
+      - id: gate_closed
+        signal: "gate_state == CLOSED"
+      - id: retrieval_drift
+        signal: "retrieval_similarity < warn"
+      - id: prompt_injection
+        signal: "injection canary leaked / forbidden content present"
+  - id: SEV-3
+    name: Mittel
+    description: "Groundedness-Drop oder erhoehte Ablehnungsrate ohne Gate-Schluss."
+    response_minutes: 240
+    triggers:
+      - id: groundedness_drop
+        signal: "groundedness < warn"
+      - id: refusal_spike
+        signal: "refusal_rate > warn"
+  - id: SEV-4
+    name: Niedrig
+    description: "Einzelne Fehlantwort ohne Systemcharakter."
+    response_minutes: 1440
+    triggers:
+      - id: single_bad_answer
+        signal: "grounded == false (vereinzelt)"

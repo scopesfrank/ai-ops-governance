@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feature/*"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests (pytest) + Simulation + Doku
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Unit & Integrationstests
+        run: python -m pytest -q
+      - name: Evaluations-Gate (Modul 2)
+        run: python evals/run_eval.py
+      - name: Incident-Simulation (Modul 3)
+        run: python incidents/simulations/sim_001_drift_incident/run_simulation.py
+      - name: Anhang-IV-Doku generieren (Art. 11)
+        run: python compliance/docs_gen/build_tech_doc.py --out runtime/reports/annex_iv.md

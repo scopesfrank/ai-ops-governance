@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+import json
+
+from core.models import GateSnapshot, GateState
+from monitoring import gate_bridge
+
+
+def _snap(state: GateState, reason: str = "test") -> GateSnapshot:
+    return GateSnapshot(
+        state=state, action_authorized=(state == GateState.OPEN),
+        hard_block=(state == GateState.CLOSED), reason=reason,
+        metrics=[], window_size=50, window_n=3,
+    )
+
+
+def test_write_verify_and_chain(tmp_path):
+    gate = tmp_path / "gate_state.json"
+    key = tmp_path / "gate.key"
+
+    rec1 = gate_bridge.write_gate_state(_snap(GateState.OPEN), path=gate, key_path=key)
+    assert rec1["sequence"] == 1
+    assert rec1["state"] == "OPEN"
+
+    rec2 = gate_bridge.write_gate_state(_snap(GateState.CLOSED), path=gate, key_path=key)
+    assert rec2["sequence"] == 2
+    assert rec2["prev_hash"] == rec1["hash"]
+
+    stored = gate_bridge.read_gate_state(gate)
+    key_bytes = gate_bridge.load_or_create_key(key)
+    assert gate_bridge.verify_contract(stored, key_bytes) is True
+
+
+def test_tamper_detected(tmp_path):
+    gate = tmp_path / "gate_state.json"
+    key = tmp_path / "gate.key"
+    gate_bridge.write_gate_state(_snap(GateState.OPEN), path=gate, key_path=key)
+
+    data = json.loads(gate.read_text(encoding="utf-8"))
+    data["state"] = "CLOSED"  # nachtraegliche Manipulation
+    gate.write_text(json.dumps(data), encoding="utf-8")
+
+    key_bytes = gate_bridge.load_or_create_key(key)
+    assert gate_bridge.verify_contract(data, key_bytes) is False
+
+
+def test_hermes_should_block():
+    assert gate_bridge.hermes_should_block("CLOSED") is True
+    assert gate_bridge.hermes_should_block("ERROR") is True
+    assert gate_bridge.hermes_should_block("OPEN") is False
+    assert gate_bridge.hermes_should_block("DEGRADED") is False

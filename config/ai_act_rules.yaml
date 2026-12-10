@@ -1,0 +1,27 @@
+# Melderegeln Art. 73 EU AI Act: Fristen je Schweregrad (Tage).
+# Grundlage fuer compliance/incident_triage.py.
+rules:
+  - id: ART73-SEV1
+    title: Schwerwiegender Vorfall (Tod / ernste Gesundheitsschaedigung)
+    severity: SEV-1
+    reportable: true
+    deadline_days: 2
+    triggers: [groundedness_collapse, wrongful_refusal_at_scale, retrieval_collapse]
+  - id: ART73-SEV2
+    title: Schwerwiegender Vorfall (Grundrechte / kritische Infrastruktur)
+    severity: SEV-2
+    reportable: true
+    deadline_days: 10
+    triggers: [retrieval_drift, prompt_injection, gate_closed]
+  - id: ART73-SEV3
+    title: Nicht schwerwiegender Vorfall mit Relevanz
+    severity: SEV-3
+    reportable: false
+    deadline_days: 15
+    triggers: [groundedness_drop, refusal_spike]
+  - id: ART73-SEV4
+    title: Geringfuegiger Vorfall (keine Meldepflicht)
+    severity: SEV-4
+    reportable: false
+    deadline_days: 15
+    triggers: [single_bad_answer]

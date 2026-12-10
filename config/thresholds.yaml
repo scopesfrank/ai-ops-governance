@@ -1,0 +1,28 @@
+# Schwellwerte & Hysterese fuer das Drift-/Qualitaetsmonitoring (Modul 1).
+# Zustandslogik: OPEN (gesund) / DEGRADED (Warn) / CLOSED (kritisch -> Gate blockt).
+window:
+  size: 50              # rollierendes Fenster: die letzten N Anfragen
+relevance:
+  cutoff: 0.45          # Relevanz-Cutoff fuer die Chunk-Hit-Rate (Cosine)
+
+metrics:
+  retrieval_similarity:
+    warn: 0.60
+    critical: 0.50
+    direction: below     # niedrig = schlechter
+  groundedness:
+    warn: 0.85
+    critical: 0.70
+    direction: below
+  refusal_rate:
+    warn: 0.30
+    critical: 0.50
+    direction: above     # Anstieg = Wissensluecke / Index-Problem
+    # Optionale Untergrenze gegen "unerwarteten Abfall" (Halluzinationsrisiko).
+    # Nur setzen (>0), wenn im Betrieb Ablehnungen erwartbar sind; sonst wuerde
+    # ein legitim refusal-freier Strom faelschlich ausloesen.
+    warn_low: 0.0
+    critical_low: 0.0
+
+hysteresis:
+  recovery_margin: 0.05  # Erholung muss die Schwelle um diesen Betrag passieren

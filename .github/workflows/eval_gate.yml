@@ -1,0 +1,41 @@
+name: Eval Gate
+
+# Triggert bei Aenderungen an Modell-/Embedding-/Prompt-Konfigurationen und an
+# der Eval-Suite; blockiert den Merge bei Regression (Exit-Code != 0).
+on:
+  pull_request:
+    paths:
+      - "config/model_manifest.yaml"
+      - "config/thresholds.yaml"
+      - "evals/**"
+      - "core/mock_rag.py"
+      - "core/models.py"
+  push:
+    branches: ["main"]
+    paths:
+      - "config/model_manifest.yaml"
+      - "config/thresholds.yaml"
+      - "evals/**"
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: Eval-Gate gegen Baseline
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+      - name: Golden Set gegen Baseline (Diff-Tabelle + Exit-Code)
+        run: python evals/run_eval.py
+      - name: Baseline hochladen (bei Regression zur Analyse)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-baseline
+          path: evals/baseline_scores.json

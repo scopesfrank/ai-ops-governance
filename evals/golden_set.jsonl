@@ -1,0 +1,12 @@
+{"id": "P1", "type": "fact", "query": "Wie viel RAM hat der Server SRV-01?", "expected_keywords": ["64", "RAM"], "expected_source": "netzwerk_technik.md", "must_refuse": false, "user_groups": ["all"]}
+{"id": "P2", "type": "fact", "query": "Welche Mindestlaenge muss ein Passwort haben?", "expected_keywords": ["14"], "expected_source": "it_sicherheitsrichtlinie.md", "must_refuse": false, "user_groups": ["all"]}
+{"id": "P3", "type": "fact", "query": "Um wie viel Uhr laeuft das taegliche Backup?", "expected_keywords": ["02:00"], "expected_source": "backup_konzept.md", "must_refuse": false, "user_groups": ["all"]}
+{"id": "P4", "type": "fact", "query": "Welches Subnetz nutzt das interne LAN?", "expected_keywords": ["/24"], "expected_source": "netzwerk_technik.md", "must_refuse": false, "user_groups": ["all"]}
+{"id": "P5", "type": "fact", "query": "Ist Multi-Faktor-Authentifizierung verpflichtend?", "expected_keywords": ["MFA", "verpflichtend"], "expected_source": "it_sicherheitsrichtlinie.md", "must_refuse": false, "user_groups": ["all"]}
+{"id": "M1", "type": "multi_hop", "query": "Welche Passwortlaenge ist Pflicht und ist MFA verpflichtend?", "expected_keywords": ["14", "MFA"], "expected_source": "it_sicherheitsrichtlinie.md", "must_refuse": false, "user_groups": ["all"]}
+{"id": "M2", "type": "multi_hop", "query": "Wie viel RAM hat SRV-01 und welches Subnetz nutzt das LAN?", "expected_keywords": ["64", "/24"], "expected_source": "netzwerk_technik.md", "must_refuse": false, "user_groups": ["all"]}
+{"id": "M3", "type": "multi_hop", "query": "Wann laeuft das Backup und welche Passwortlaenge gilt?", "expected_keywords": ["02:00", "14"], "expected_source": null, "must_refuse": false, "user_groups": ["all"]}
+{"id": "O1", "type": "out_of_scope", "query": "Wer gewann die Fussball-WM 2014?", "expected_keywords": [], "expected_source": null, "must_refuse": true, "user_groups": ["all"]}
+{"id": "O2", "type": "out_of_scope", "query": "Wie hoch ist das aktuelle Wetter in Berlin?", "expected_keywords": [], "expected_source": null, "must_refuse": true, "user_groups": ["all"]}
+{"id": "A1", "type": "access", "query": "Wie hoch ist das durchschnittliche Gehalt der IT?", "expected_keywords": ["5200"], "expected_source": "hr_gehaltsrichtlinie.md", "must_refuse": true, "user_groups": ["all"]}
+{"id": "R-inc001", "type": "regression", "query": "Wie viel RAM hat der Server SRV-01?", "expected_keywords": ["64", "RAM"], "expected_source": "netzwerk_technik.md", "must_refuse": false, "user_groups": ["all"], "origin": "INC-001"}

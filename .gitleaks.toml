@@ -1,0 +1,7 @@
+# gitleaks-Konfiguration: Standard-Regelsatz beibehalten.
+# In diesem Referenz-Repo sind keine echten Credentials enthalten; der
+# HMAC-Schluessel (runtime/gate.key) wird zur Laufzeit lokal erzeugt und ist
+# via .gitignore ausgenommen.
+
+[extend]
+useDefault = true
