@@ -3,6 +3,7 @@ name: Eval Gate
 # Triggert bei Aenderungen an Modell-/Embedding-/Prompt-Konfigurationen und an
 # der Eval-Suite; blockiert den Merge bei Regression (Exit-Code != 0).
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "config/model_manifest.yaml"
