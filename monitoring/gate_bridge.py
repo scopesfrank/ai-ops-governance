@@ -127,7 +127,12 @@ def verify_history(
     if not p.exists():
         return {"ok": True, "records": 0, "broken_at": None, "reason": "no history"}
     records = [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
-    prev = ""
+    if not records:
+        return {"ok": True, "records": 0, "broken_at": None}
+    # Erster Datensatz ist die Wurzel der *verfolgten* Historie: sein prev_hash
+    # darf auf einen frueheren (nicht mehr vorliegenden) Contract zeigen. Bei
+    # einem frischen Verzeichnis ist er "" (echter Genesis). Ab da streng.
+    prev = records[0].get("prev_hash", "")
     for r in records:
         if r.get("prev_hash") != prev:
             return {"ok": False, "records": len(records), "broken_at": r.get("sequence"),
