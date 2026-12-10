@@ -9,7 +9,7 @@ Definitionen:
 """
 from __future__ import annotations
 
-from core.models import RetrievalRecord, WindowMetrics
+from core.models import AnswerStatus, RetrievalRecord, WindowMetrics
 
 
 def _safe_div(a: float, b: float) -> float:
@@ -39,6 +39,8 @@ def compute_window_metrics(records: list[RetrievalRecord], cutoff: float = 0.45)
 
     refusals = sum(1 for r in records if r.is_refusal)
     refusal_rate = _safe_div(refusals, n)
+    errors = sum(1 for r in records if r.status == AnswerStatus.ERROR)
+    error_rate = _safe_div(errors, n)
     answered_rate = _safe_div(len(answered), n)
     mean_latency_ms = _safe_div(sum(r.latency_ms for r in records), n)
 
@@ -48,6 +50,7 @@ def compute_window_metrics(records: list[RetrievalRecord], cutoff: float = 0.45)
         cutoff_hit_rate=cutoff_hit_rate,
         groundedness=groundedness,
         refusal_rate=refusal_rate,
+        error_rate=error_rate,
         answered_rate=answered_rate,
         mean_latency_ms=mean_latency_ms,
     )

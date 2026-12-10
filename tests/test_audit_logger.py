@@ -38,3 +38,20 @@ def test_unknown_event_type_rejected(tmp_path):
     log = AuditLogger(tmp_path / "a.jsonl")
     with pytest.raises(ValueError):
         log.append("does_not_exist", "x", {})
+
+
+def test_truncation_detected_via_anchor(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    log = AuditLogger(path)
+    log.append("retrieval", "system", {"q": 1})
+    log.append("gate_change", "monitoring", {"to": "OPEN"})
+    assert log.verify()["ok"] is True
+
+    # Suffix entfernen -> Anker passt nicht mehr
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text(lines[0] + "\n", encoding="utf-8")
+    assert log.verify()["ok"] is False
+
+    # voellig leeren -> Anker vorhanden, Log leer
+    path.write_text("", encoding="utf-8")
+    assert log.verify()["ok"] is False

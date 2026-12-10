@@ -87,6 +87,7 @@ python cli.py docs build                  # Art. 11
 | `retrieval_similarity` | 0.60 | 0.50 | below |
 | `groundedness` | 0.85 | 0.70 | below |
 | `refusal_rate` | 0.30 | 0.50 | above (+ optionale Untergrenze) |
+| `error_rate` | 0.05 | 0.15 | above (technische Fehler -> fail-closed) |
 
 - **OPEN** = alle Metriken gesund -> Aktion autorisiert.
 - **DEGRADED** = Warnstufe -> sicherer Fallback empfohlen.

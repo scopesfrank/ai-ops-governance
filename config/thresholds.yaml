@@ -23,6 +23,10 @@ metrics:
     # ein legitim refusal-freier Strom faelschlich ausloesen.
     warn_low: 0.0
     critical_low: 0.0
+  error_rate:
+    warn: 0.05
+    critical: 0.15
+    direction: above     # technische Fehler der Anfrage -> fail-closed
 
 hysteresis:
   recovery_margin: 0.05  # Erholung muss die Schwelle um diesen Betrag passieren

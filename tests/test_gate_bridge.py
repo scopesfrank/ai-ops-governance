@@ -45,7 +45,27 @@ def test_tamper_detected(tmp_path):
 
 
 def test_hermes_should_block():
+    # Fail-closed: nur OPEN autorisiert.
     assert gate_bridge.hermes_should_block("CLOSED") is True
     assert gate_bridge.hermes_should_block("ERROR") is True
+    assert gate_bridge.hermes_should_block("BASELINE") is True
+    assert gate_bridge.hermes_should_block("DEGRADED") is True
     assert gate_bridge.hermes_should_block("OPEN") is False
-    assert gate_bridge.hermes_should_block("DEGRADED") is False
+
+
+def test_history_chain_verified_and_tamper(tmp_path):
+    gate = tmp_path / "gate_state.json"
+    key = tmp_path / "gate.key"
+    gate_bridge.write_gate_state(_snap(GateState.OPEN), path=gate, key_path=key)
+    gate_bridge.write_gate_state(_snap(GateState.CLOSED), path=gate, key_path=key)
+
+    hist = tmp_path / "gate_history.jsonl"
+    assert hist.exists()
+    assert gate_bridge.verify_history(path=hist, key_path=key)["ok"] is True
+
+    lines = hist.read_text(encoding="utf-8").splitlines()
+    rec = json.loads(lines[1])
+    rec["state"] = "OPEN"  # Manipulation in der Historie
+    lines[1] = json.dumps(rec, sort_keys=True)
+    hist.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert gate_bridge.verify_history(path=hist, key_path=key)["ok"] is False

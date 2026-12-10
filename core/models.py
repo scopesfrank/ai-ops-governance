@@ -112,6 +112,7 @@ class WindowMetrics(BaseModel):
     cutoff_hit_rate: float
     groundedness: float
     refusal_rate: float
+    error_rate: float = 0.0
     answered_rate: float
     mean_latency_ms: float
     as_of: datetime = Field(default_factory=utcnow)

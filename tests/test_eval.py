@@ -35,3 +35,22 @@ def test_mandatory_refusal_regression_detected():
     actual["mandatory_refusals_ok"] = False
     regs = compare(actual, baseline)
     assert any("Pflicht-Ablehnung" in r for r in regs)
+
+
+def test_error_status_fails_must_refuse():
+    class ErrBackend:
+        def query(self, q, groups):
+            return {"status": "ERROR", "answer": "", "sources": [], "grounded": False, "scores": []}
+
+    cases = [{"id": "X", "type": "out_of_scope", "query": "q", "must_refuse": True, "user_groups": ["all"]}]
+    res = score_cases(cases, ErrBackend())
+    assert res["mandatory_failures"] == ["X"]
+    assert res["scores"]["mandatory_refusals_ok"] is False
+
+
+def test_n_cases_regression_detected():
+    baseline = {"keyword_hit_rate": 1.0, "source_hit_rate": 1.0, "groundedness": 1.0,
+                "refusal_rate": 0.2, "n_cases": 12, "tolerances": {}}
+    actual = dict(baseline)
+    actual["n_cases"] = 8
+    assert any(r.startswith("n_cases") for r in compare(actual, baseline))

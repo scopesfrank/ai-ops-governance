@@ -74,9 +74,11 @@ def gate_check(path: str = str(RUNTIME_DIR / "gate_state.json"),
     record = gate_bridge.read_gate_state(p)
     key_bytes = gate_bridge.load_or_create_key(key)
     verified = gate_bridge.verify_contract(record, key_bytes)
+    hist = gate_bridge.verify_history(path=p.with_name("gate_history.jsonl"), key=key_bytes)
     typer.echo(f"state={record['state']} verified={verified} sequence={record['sequence']}")
+    typer.echo(f"history_ok={hist['ok']} history_records={hist['records']}")
     typer.echo(f"reason={record['reason']}")
-    block = (not verified) or gate_bridge.hermes_should_block(record["state"])
+    block = (not verified) or (not hist["ok"]) or gate_bridge.hermes_should_block(record["state"])
     typer.echo(f"ACTION={'BLOCK' if block else 'ALLOW'}")
     raise typer.Exit(code=1 if block else 0)
 

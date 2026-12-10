@@ -87,8 +87,14 @@ def write_gate_state(
     snapshot: GateSnapshot,
     path: str | Path | None = None,
     key_path: str | Path | None = None,
+    history_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Schreibt den signierten Gate-Contract atomar (tmp -> os.replace)."""
+    """Schreibt den signierten Gate-Contract atomar (tmp -> os.replace).
+
+    Zusaetzlich wird jeder Contract an eine dauerhafte Historie
+    (``gate_history.jsonl`` neben der Contract-Datei) angehaengt, sodass die
+    Hash-Kette *rueckwirkend* pruefbar ist (nicht nur der letzte Stand).
+    """
     p = Path(path or DEFAULT_GATE_PATH)
     p.parent.mkdir(parents=True, exist_ok=True)
     key = load_or_create_key(key_path or DEFAULT_KEY_PATH)
@@ -97,6 +103,11 @@ def write_gate_state(
     tmp = p.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, p)
+
+    hp = Path(history_path) if history_path else p.with_name("gate_history.jsonl")
+    hp.parent.mkdir(parents=True, exist_ok=True)
+    with hp.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
     return record
 
 
@@ -105,7 +116,35 @@ def read_gate_state(path: str | Path | None = None) -> dict[str, Any]:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+def verify_history(
+    path: str | Path | None = None,
+    key: bytes | None = None,
+    key_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Prueft die *vollstaendige* Gate-Contract-Historie (Hash-Kette + Signaturen)."""
+    p = Path(path) if path else Path(DEFAULT_GATE_PATH).with_name("gate_history.jsonl")
+    key_bytes = key or load_or_create_key(key_path or DEFAULT_KEY_PATH)
+    if not p.exists():
+        return {"ok": True, "records": 0, "broken_at": None, "reason": "no history"}
+    records = [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    prev = ""
+    for r in records:
+        if r.get("prev_hash") != prev:
+            return {"ok": False, "records": len(records), "broken_at": r.get("sequence"),
+                    "reason": f"prev_hash mismatch at sequence {r.get('sequence')}"}
+        if not verify_contract(r, key_bytes):
+            return {"ok": False, "records": len(records), "broken_at": r.get("sequence"),
+                    "reason": f"signature/hash invalid at sequence {r.get('sequence')}"}
+        prev = r.get("hash", "")
+    return {"ok": True, "records": len(records), "broken_at": None}
+
+
 def hermes_should_block(state: str | GateState) -> bool:
-    """Bei ``CLOSED`` hart blocken; ``ERROR`` fail-closed ebenfalls blocken."""
+    """Fail-closed: NUR ``OPEN`` autorisiert.
+
+    ``CLOSED``, ``ERROR``, ``DEGRADED``, ``BASELINE`` und unbekannte Zustaende
+    blockieren. Ein BASELINE-Contract (Bewertung ohne Daten) ist damit *nicht*
+    freigegeben, sondern fail-closed.
+    """
     val = state.value if isinstance(state, GateState) else str(state)
-    return val in (GateState.CLOSED.value, GateState.ERROR.value)
+    return val != GateState.OPEN.value

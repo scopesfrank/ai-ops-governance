@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.config import load_model_manifest  # noqa: E402
-from monitoring.rag_adapter import MockBackend  # noqa: E402
+from monitoring.rag_adapter import get_backend  # noqa: E402
 
 GOLDEN = ROOT / "evals" / "golden_set.jsonl"
 BASELINE = ROOT / "evals" / "baseline_scores.json"
@@ -73,7 +73,9 @@ def score_cases(cases: list[dict], backend) -> dict:
             refusals += 1
 
         if c.get("must_refuse"):
-            ok = not is_answer
+            # Nur eine echte, explizite Ablehnung zaehlt. ERROR/RBAC/ANSWERED
+            # sind kein bestandener Pflicht-Ablehnungsfall.
+            ok = status == "BLOCKED_NO_EVIDENCE"
             if not ok:
                 mandatory_failures.append(c["id"])
             details.append({"id": c["id"], "type": c.get("type"), "status": status,
@@ -129,6 +131,11 @@ def compare(actual: dict, baseline: dict) -> list[str]:
 
     if not actual.get("mandatory_refusals_ok", True):
         regressions.append("Pflicht-Ablehnung regressiert (must_refuse wurde beantwortet)")
+
+    if "n_cases" in baseline and actual.get("n_cases", 0) < baseline["n_cases"]:
+        regressions.append(
+            f"n_cases: {actual.get('n_cases')} < Baseline {baseline['n_cases']} (Golden Set verkleinert)"
+        )
     return regressions
 
 
@@ -166,13 +173,16 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     cases = load_golden(Path(args.golden))
-    backend = MockBackend()
+    backend = get_backend(args.backend)
     result = score_cases(cases, backend)
     manifest = load_model_manifest()
     result["scores"]["model_name"] = manifest.model_name
     result["scores"]["embedding_model"] = manifest.embedding_model
 
     if args.update_baseline:
+        if not result["scores"]["mandatory_refusals_ok"]:
+            print("ABBRUCH: Pflicht-Ablehnung fehlgeschlagen -> Baseline NICHT aktualisiert.")
+            return 2
         baseline = {
             "version": "1.0.0",
             "model_name": manifest.model_name,

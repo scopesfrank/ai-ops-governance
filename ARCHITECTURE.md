@@ -66,8 +66,12 @@ RetrievalRecord {status, scores[], grounded, sources[], chunk_ids[]}
   (Schluessel lokal in `runtime/gate.key`).
 - **Verkettung**: `hash = sha256(canonical(base + signature))`,
   `prev_hash` zeigt auf den vorherigen Contract -> Manipulation wird erkannt.
-- **Hermes-Verhalten**: `hermes_should_block()` blockt bei `CLOSED` und `ERROR`
-  (fail-closed); bei `DEGRADED` wird ein sicherer Fallback empfohlen.
+- **Hermes-Verhalten**: `hermes_should_block()` ist fail-closed - **nur `OPEN`
+  autorisiert**; `CLOSED`, `ERROR`, `DEGRADED`, `BASELINE` und unbekannte
+  Zustaende blockieren.
+- **Historie**: jeder Contract wird zusaetzlich an `gate_history.jsonl`
+  angehaengt; `verify_history()` prueft die *vollstaendige* Kette
+  (prev_hash-Verkettung + Signaturen), nicht nur den letzten Stand.
 
 ## 4. Zustandslogik & Hysterese
 

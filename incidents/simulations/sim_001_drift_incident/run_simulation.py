@@ -47,6 +47,36 @@ _NEW_CASE = {
     "origin": "INC-001",
 }
 
+# Bekannte Simulations-Artefakte; nur diese duerfen im --out-Verzeichnis liegen.
+_ALLOWED_OUT = {
+    "audit.jsonl", "audit.jsonl.anchor",
+    "metrics.sqlite", "metrics.sqlite-wal", "metrics.sqlite-shm",
+    "gate_state.json", "gate.key", "gate_history.jsonl",
+    "INC-001.json", "triage_INC-001.md", "postmortem_INC-001.md",
+    "golden_set.jsonl", "summary.json",
+}
+_STALE = ("audit.jsonl", "audit.jsonl.anchor", "metrics.sqlite", "metrics.sqlite-wal",
+          "metrics.sqlite-shm", "gate_state.json", "gate.key", "gate_history.jsonl")
+
+
+def _prepare_out(out_dir: Path) -> None:
+    """Bereitet das Ausgabeverzeichnis vor - ohne fremde Dateien zu loeschen.
+
+    Enthaelt das Verzeichnis unbekannte Eintraege, wird abgebrochen (Schutz vor
+    versehentlichem Datenverlust bei falsch gewaehltem ``--out``). Nur bekannte
+    Simulations-Artefakte werden fuer einen deterministischen Neustart entfernt.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    unexpected = sorted(p.name for p in out_dir.iterdir() if p.name not in _ALLOWED_OUT)
+    if unexpected:
+        raise RuntimeError(
+            f"--out enthaelt unerwartete Dateien; Abbruch zum Schutz vor Datenverlust: {unexpected}"
+        )
+    for name in _STALE:
+        f = out_dir / name
+        if f.exists():
+            f.unlink()
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -153,15 +183,11 @@ def _render_postmortem(out_dir: Path, triage: dict, incident: dict, new_case: di
 
 def run(out_dir: Path, apply_golden: bool = False) -> dict:
     out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    _prepare_out(out_dir)
     db = out_dir / "metrics.sqlite"
     gate_path = out_dir / "gate_state.json"
     key_path = out_dir / "gate.key"
     audit_path = out_dir / "audit.jsonl"
-    # Deterministischer Neustart: Reste frueherer Laeufe entfernen.
-    for stale in (audit_path, db, gate_path, key_path):
-        if stale.exists():
-            stale.unlink()
     logger = AuditLogger(audit_path)
 
     monitor = DriftMonitor(db_path=db, gate_path=gate_path, key_path=key_path)
@@ -205,6 +231,7 @@ def run(out_dir: Path, apply_golden: bool = False) -> dict:
     postmortem = _render_postmortem(out_dir, triage, incident, _NEW_CASE, added)
 
     verify = logger.verify()
+    history = gate_bridge.verify_history(path=out_dir / "gate_history.jsonl", key_path=key_path)
     summary.update({
         "healthy_state": snap_open.state.value,
         "drift_state": snap_closed.state.value,
@@ -223,6 +250,8 @@ def run(out_dir: Path, apply_golden: bool = False) -> dict:
         "golden_applied": added,
         "audit_ok": verify["ok"],
         "audit_entries": verify["entries"],
+        "gate_history_ok": history["ok"],
+        "gate_history_records": history["records"],
     })
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
@@ -248,6 +277,7 @@ def main(argv=None) -> int:
         and summary["contract_state"] == "CLOSED"
         and summary["gate_state_after_reset"] == "OPEN"
         and summary["audit_ok"]
+        and summary["gate_history_ok"]
     )
     print(f"SIM={'PASS' if ok else 'FAIL'}")
     return 0 if ok else 1

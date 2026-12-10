@@ -35,3 +35,13 @@ def test_refusals_and_ungrounded():
     assert m.groundedness == 0.5  # 1 von 2 belegten Antworten
     # Chunk-Hit-Rate: 0/1 + 1/1 + 1/1 = 2/3
     assert abs(m.cutoff_hit_rate - 2 / 3) < 1e-9
+
+
+def test_error_rate_measured():
+    recs = [
+        RetrievalRecord(query="q", status=AnswerStatus.ERROR, scores=[0.9]),
+        RetrievalRecord(query="q", status=AnswerStatus.ANSWERED, scores=[0.9], grounded=True),
+    ]
+    m = compute_window_metrics(recs)
+    assert m.error_rate == 0.5
+    assert m.refusal_rate == 0.0

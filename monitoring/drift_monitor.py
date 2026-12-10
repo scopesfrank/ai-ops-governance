@@ -84,6 +84,7 @@ def _metric_values(records: list[RetrievalRecord], cutoff: float) -> dict[str, f
         "retrieval_similarity": m.retrieval_similarity,
         "groundedness": m.groundedness,
         "refusal_rate": m.refusal_rate,
+        "error_rate": m.error_rate,
     }
 
 

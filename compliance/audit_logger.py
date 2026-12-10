@@ -41,9 +41,12 @@ def read_entries(path: str | Path | None = None) -> list[dict[str, Any]]:
 class AuditLogger:
     """Schreibt und verifiziert das append-only, hash-verkettete Audit-Log."""
 
-    def __init__(self, path: str | Path | None = None) -> None:
+    def __init__(self, path: str | Path | None = None, anchor_path: str | Path | None = None) -> None:
         self.path = Path(path or DEFAULT_PATH)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Externer Anker: verankert Sequenznummer + Hash des letzten Eintrags,
+        # damit auch ein *gekuerztes oder geleertes* Log erkannt wird.
+        self.anchor_path = Path(anchor_path) if anchor_path else self.path.with_name(self.path.name + ".anchor")
 
     def _last(self) -> dict[str, Any] | None:
         entries = read_entries(self.path)
@@ -66,12 +69,33 @@ class AuditLogger:
         entry["hash"] = chain_hash(prev_hash, entry)
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(entry, ensure_ascii=False, sort_keys=True) + "\n")
+        self._write_anchor(entry)
         return entry
 
+    def _write_anchor(self, entry: dict[str, Any]) -> None:
+        self.anchor_path.write_text(
+            json.dumps({"seq": entry["seq"], "hash": entry["hash"]}), encoding="utf-8"
+        )
+
     def verify(self) -> dict[str, Any]:
-        """Prueft die Hash-Kette; liefert ok/entries/broken_at."""
-        prev_hash = GENESIS
+        """Prueft Anker und Hash-Kette; liefert ok/entries/broken_at."""
         entries = read_entries(self.path)
+        anchor = None
+        if self.anchor_path.exists():
+            try:
+                anchor = json.loads(self.anchor_path.read_text(encoding="utf-8"))
+            except Exception:  # noqa: BLE001
+                anchor = None
+        if anchor is not None:
+            if not entries:
+                return {"ok": False, "entries": 0, "broken_at": None,
+                        "reason": "Log leer, aber Anker vorhanden (Suffix entfernt/geleert)"}
+            last = entries[-1]
+            if int(last.get("seq", 0)) != int(anchor.get("seq", -1)) or last.get("hash") != anchor.get("hash"):
+                return {"ok": False, "entries": len(entries), "broken_at": last.get("seq"),
+                        "reason": "Anker stimmt nicht mit letztem Eintrag ueberein (Kuerzung/Manipulation)"}
+
+        prev_hash = GENESIS
         for e in entries:
             if e.get("prev_hash") != prev_hash:
                 return {"ok": False, "entries": len(entries), "broken_at": e.get("seq"),
