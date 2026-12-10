@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
@@ -34,9 +36,37 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_OUT = ROOT / "runtime" / "reports" / "annex_iv_technical_documentation.md"
 
 
+_GIT_CANDIDATES = (
+    os.environ.get("GIT_EXE"),
+    shutil.which("git.exe"),
+    r"C:\Program Files\Git\cmd\git.exe",
+    r"C:\Program Files\Git\bin\git.exe",
+)
+
+
+def _git_bin() -> str | None:
+    """Erster *ausfuehrbarer* git.exe-Kandidat (Shims, die CreateProcess
+    verweigert, werden durch einen echten --version-Test aussortiert)."""
+    for cand in _GIT_CANDIDATES:
+        if not cand or not Path(cand).is_file():
+            continue
+        try:
+            probe = subprocess.run([cand, "--version"], capture_output=True, text=True, timeout=10)
+            if probe.returncode == 0 and "git version" in (probe.stdout or "").lower():
+                return cand
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
 def _git(cwd: Path, *args: str) -> str:
+    """Ruft git auf; nutzt eine native git.exe (MSYS-Shims sind von Pythons
+    CreateProcess nicht startbar). Faellt sauber auf 'unknown' zurueck."""
+    exe = _git_bin()
+    if not exe:
+        return "unknown"
     try:
-        res = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, timeout=15)
+        res = subprocess.run([exe, "-C", str(cwd), *args], capture_output=True, text=True, timeout=15)
         return res.stdout.strip() if res.returncode == 0 else "unknown"
     except Exception:  # noqa: BLE001
         return "unknown"
