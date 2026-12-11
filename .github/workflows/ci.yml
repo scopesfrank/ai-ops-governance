@@ -1,4 +1,4 @@
-name: CI
+name: ai-ops-governance CI
 
 on:
   push:
