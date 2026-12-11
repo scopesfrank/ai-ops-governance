@@ -7,7 +7,8 @@ Modellfreigaben, Incident-Prozesse und zentrale EU-AI-Act-Pflichten werden nicht
 als statische Policy-Sammlung dokumentiert, sondern ueber Code, CI-Pipelines und
 automatisch generierte Nachweis-Artefakte **durchgesetzt**.
 
-> Lokales Referenz-Projekt. Keine paid APIs, keine Cloud-Dienste, LLM-/Embedding-
+> **Status: sanitisiertes Referenzprojekt.** Kein Produktivcode, keine Daten und keine
+> Zugangsdaten. Lokales Referenz-Projekt. Keine paid APIs, keine Cloud-Dienste, LLM-/Embedding-
 > Aufrufe laufen deterministisch gegen Fixtures. Siehe [DISCLAIMER.md](DISCLAIMER.md).
 
 ---
