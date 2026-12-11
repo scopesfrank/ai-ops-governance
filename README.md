@@ -1,5 +1,7 @@
 # ai-ops-governance
 
+[![CI](https://github.com/scopesfrank/ai-ops-governance/actions/workflows/ci.yml/badge.svg)](https://github.com/scopesfrank/ai-ops-governance/actions/workflows/ci.yml)
+
 **Governance-as-Code** fuer ein lokales RAG-System: Qualitaetsschwellen,
 Modellfreigaben, Incident-Prozesse und zentrale EU-AI-Act-Pflichten werden nicht
 als statische Policy-Sammlung dokumentiert, sondern ueber Code, CI-Pipelines und
