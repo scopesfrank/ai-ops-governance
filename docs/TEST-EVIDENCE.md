@@ -1,19 +1,19 @@
-# Test-Evidenz — ai-ops-governance
+# Test-Evidenz - ai-ops-governance
 
-> Automatisch erzeugt von `tools/test-evidence/gen_evidence.py` — reproduzierbar, nicht handgepflegt.
+> Automatisch erzeugt vom lokalen Tool `gen_evidence.py` (nicht Teil dieses Repos) - reproduzierbar, nicht handgepflegt.
 
 ## Metadaten
 
-- **Lauf (CET):** 2026-12-11T15:08:14+0100
-- **Testbefehl:** `<hermes-root>\AppData\Local\hermes\tools\python-3.14.9+20261021-win32-x64\python.exe -m pytest`
-- **Commit:** `42bb851bfeb24a13a75727cc3c5af6fc5a0b9f9a` (main)
-- **Commit-Zeitstempel:** 2026-12-11T14:03:08+01:00
+- **Lauf (CET):** 2026-12-14T17:06:53+0100
+- **Testbefehl:** `<hermes-root>\tools\test-evidence\.venv\Scripts\python.exe -m pytest`
+- **Commit:** `99e36b75f171dbba80ce91221c37ccc33a5e5f72` (main)
+- **Commit-Zeitstempel:** 2026-12-14T16:54:50+01:00
 - **Working tree dirty:** nein
 - **Status:** `pass`
 - **Exit-Code:** 0
-- **Dauer:** 3.4 s
-- **Roh-Log:** `run-20261211T150821.log` (484 bytes)
-- **SHA256 (Log):** `61aa3c813411a0a0edd05082cd5cda49fadf6e1b37d4b86051c304f49cc53d48`
+- **Dauer:** 8.4 s
+- **Roh-Log:** `test-evidence/run-20261214T170706.log` (444 bytes)
+- **SHA256 (Log):** `78fdc281d00382b7d48ee95c8bc54e8139d2266c20c7ec48030efc51ffd306f4`
 
 ## Ergebnis
 
