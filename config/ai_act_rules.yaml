@@ -5,14 +5,16 @@ rules:
     title: Schwerwiegender Vorfall (Tod / ernste Gesundheitsschaedigung)
     severity: SEV-1
     reportable: true
-    deadline_days: 2
+    deadline_days: 10
     triggers: [groundedness_collapse, wrongful_refusal_at_scale, retrieval_collapse]
   - id: ART73-SEV2
     title: Schwerwiegender Vorfall (Grundrechte / kritische Infrastruktur)
     severity: SEV-2
     reportable: true
-    deadline_days: 10
+    deadline_days: 2
     triggers: [retrieval_drift, prompt_injection, gate_closed]
+  # 15 Tage: allgemeine Frist fuer schwerwiegende Vorfälle (Art. 73 Abs. 1); SEV-3/SEV-4
+  # sind nicht meldepflichtig, der Wert ist dort nur informativ.
   - id: ART73-SEV3
     title: Nicht schwerwiegender Vorfall mit Relevanz
     severity: SEV-3

@@ -9,17 +9,17 @@ from compliance.incident_triage import is_reportable, triage
 OCCURRED = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
 
 
-def test_sev1_two_days_reportable():
+def test_sev1_ten_days_reportable():
     res = triage("SEV-1", ["retrieval_collapse"], occurred_at=OCCURRED)
     assert res["reportable"] is True
-    assert res["deadline_days"] == 2
-    assert res["filing_deadline"].startswith("2026-12-03")
-
-
-def test_sev2_ten_days():
-    res = triage("SEV-2", ["gate_closed"], occurred_at=OCCURRED)
     assert res["deadline_days"] == 10
     assert res["filing_deadline"].startswith("2026-12-11")
+
+
+def test_sev2_two_days():
+    res = triage("SEV-2", ["gate_closed"], occurred_at=OCCURRED)
+    assert res["deadline_days"] == 2
+    assert res["filing_deadline"].startswith("2026-12-03")
 
 
 def test_sev3_not_reportable_but_documented():

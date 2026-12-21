@@ -1,7 +1,8 @@
 """Art. 73 EU AI Act - Meldelogik fuer schwerwiegende Vorfälle.
 
 Prueft die Meldepflicht anhand ``config/ai_act_rules.yaml``, berechnet die
-gesetzliche Frist (2 / 10 / 15 Tage je nach Schweregrad) und erzeugt einen
+gesetzliche Frist (10 Tage bei Tod, 2 Tage bei weitverbreiteter
+Grundrechtsverletzung/kritischer Infrastruktur, 15 Tage allgemein) und erzeugt einen
 vorausgefuellten Meldeentwurf (Markdown).
 """
 from __future__ import annotations

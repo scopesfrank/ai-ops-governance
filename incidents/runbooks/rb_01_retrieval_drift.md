@@ -9,7 +9,7 @@ begruendet wieder oeffnen.
 - Hermes liest `runtime/gate_state.json` (Contract `hermes-governance/gate-state`).
 
 ## 1. Diagnose (read-only)
-1. `python cli.py monitor status` - aktuelles Fenster + Metriken.
+1. `python cli.py monitor run` - aktuelles Fenster + Metriken.
 2. `python cli.py gate check` - Gate-Contract lesen und Signatur pruefen.
 3. Audit-Log pruefen: `runtime/logs/audit.jsonl` (letzte `gate_change`-Eintraege).
 4. Retrieval-Stichprobe: welche Chunk-IDs liefern niedrige Scores? Quelle/Seite
