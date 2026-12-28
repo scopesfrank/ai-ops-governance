@@ -33,7 +33,7 @@ Eval-Ergebnissen und der Incident-Statistik befuellt.
 | Provider | {{ model.provider }} |
 | Modell-Version | {{ model.version }} |
 | Embedding-Modell | {{ model.embedding_model }} ({{ model.embedding_dim }} dim) |
-| Prompt-SHA256 | {{ model.prompt_sha256 or '(nicht gesetzt)' }} |
+| Prompt-SHA256 | {{ model.prompt_sha256 or '(nicht gesetzt; manuell in config/model_manifest.yaml zu pflegen)' }} |
 | Freigegeben | {{ "ja" if model.approved else "NEIN" }} von {{ model.approved_by or '-' }} am {{ model.approved_at or '-' }} |
 
 ## 4. Qualitaets- & Risikomanagement (Schwellenwerte)
