@@ -1,14 +1,15 @@
 # test-evidence raw log
 repo: ai-ops-governance
-run_at: 2026-12-21T21:28:38+0100
-command: <hermes-root>\tools\test-evidence\.venv\Scripts\python.exe -m pytest
+run_at: 2026-12-28T14:03:33+0100
+command: <hermes-root>\local-rag-rbac\.venv\Scripts\python.exe -m pytest
 cwd: <hermes-root>\ai-ops-governance
 os: Windows-11-10.0.26300-SP0
-python: 3.14.9
+python: 3.12.10
 exit_code: 0
-duration_s: 4.9
+duration_s: 12.2
 status: pass
 ------------------------------------------------------------
-.........................................                                [100%]
-41 passed in 3.64s
+........................................................................ [ 69%]
+...............................                                          [100%]
+103 passed in 8.22s
 

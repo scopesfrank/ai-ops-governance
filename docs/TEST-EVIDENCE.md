@@ -4,22 +4,22 @@
 
 ## Metadaten
 
-- **Lauf (CET):** 2026-12-21T21:28:38+0100
-- **Testbefehl:** `<hermes-root>\tools\test-evidence\.venv\Scripts\python.exe -m pytest`
-- **Commit:** `1fd7ea487dee9805555a1f1e8d4f97fff168b389` (main)
-- **Commit-Zeitstempel:** 2026-12-21T21:26:47+01:00
+- **Lauf (CET):** 2026-12-28T14:03:33+0100
+- **Testbefehl:** `<hermes-root>\local-rag-rbac\.venv\Scripts\python.exe -m pytest`
+- **Commit:** `5e108bb90ffd6cc67c35ac6544c1dedfabc4e33d` (main)
+- **Commit-Zeitstempel:** 2026-12-28T13:59:50+01:00
 - **Working tree dirty:** nein
 - **Status:** `pass`
 - **Exit-Code:** 0
-- **Dauer:** 4.9 s
-- **Roh-Log:** `test-evidence/run-20261221T212847.log` (444 bytes)
-- **SHA256 (Log):** `6b3e9d74d90e32a5bed9d09c44d2ebc20b89509be8b211c96e0c2432fed87ed4`
+- **Dauer:** 12.2 s
+- **Roh-Log:** `test-evidence/run-20261228T140349.log` (522 bytes)
+- **SHA256 (Log):** `7108dbda6ed1122e4b872af5292e83d4cc10e305f57a8352ad0d7704cad3773e`
 
 ## Ergebnis
 
 ```
 {
-  "passed": 41
+  "passed": 103
 }
 ```
 
