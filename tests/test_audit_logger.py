@@ -34,6 +34,21 @@ def test_tamper_breaks_chain(tmp_path):
     assert res["broken_at"] == 1
 
 
+def test_corrupt_line_reports_ok_false(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    log = AuditLogger(path)
+    log.append("retrieval", "system", {"query": "q1"})
+    log.append("gate_change", "monitoring", {"to": "OPEN"})
+
+    lines = path.read_text(encoding="utf-8").splitlines()
+    path.write_text(lines[0] + "\n" + lines[1][:20], encoding="utf-8")
+
+    res = AuditLogger(path).verify()
+    assert res["ok"] is False
+    assert res["broken_at"] == 2
+    assert "corrupt" in res["reason"]
+
+
 def test_unknown_event_type_rejected(tmp_path):
     log = AuditLogger(tmp_path / "a.jsonl")
     with pytest.raises(ValueError):

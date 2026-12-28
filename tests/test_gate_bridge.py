@@ -53,6 +53,22 @@ def test_hermes_should_block():
     assert gate_bridge.hermes_should_block("OPEN") is False
 
 
+def test_corrupt_history_line_reports_ok_false(tmp_path):
+    gate = tmp_path / "gate_state.json"
+    key = tmp_path / "gate.key"
+    gate_bridge.write_gate_state(_snap(GateState.OPEN), path=gate, key_path=key)
+    gate_bridge.write_gate_state(_snap(GateState.CLOSED), path=gate, key_path=key)
+    hist = tmp_path / "gate_history.jsonl"
+
+    lines = hist.read_text(encoding="utf-8").splitlines()
+    hist.write_text(lines[0] + "\n" + lines[1][:15], encoding="utf-8")
+
+    res = gate_bridge.verify_history(path=hist, key_path=key)
+    assert res["ok"] is False
+    assert res["broken_at"] == 2
+    assert "corrupt" in res["reason"]
+
+
 def test_history_chain_verified_and_tamper(tmp_path):
     gate = tmp_path / "gate_state.json"
     key = tmp_path / "gate.key"

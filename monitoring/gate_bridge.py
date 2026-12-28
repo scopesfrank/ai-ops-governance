@@ -116,6 +116,22 @@ def read_gate_state(path: str | Path | None = None) -> dict[str, Any]:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
+def _parse_jsonl(text: str) -> tuple[list[dict[str, Any]], int | None, str | None]:
+    """Parst JSONL tolerant: liefert (records, gebrochene_zeile, grund)."""
+    records: list[dict[str, Any]] = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError as exc:
+            return records, line_no, f"corrupt JSON at line {line_no}: {exc.msg}"
+        if not isinstance(parsed, dict):
+            return records, line_no, f"corrupt JSON at line {line_no}: expected object"
+        records.append(parsed)
+    return records, None, None
+
+
 def verify_history(
     path: str | Path | None = None,
     key: bytes | None = None,
@@ -126,7 +142,15 @@ def verify_history(
     key_bytes = key or load_or_create_key(key_path or DEFAULT_KEY_PATH)
     if not p.exists():
         return {"ok": True, "records": 0, "broken_at": None, "reason": "no history"}
-    records = [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    try:
+        text = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return {"ok": False, "records": 0, "broken_at": None,
+                "reason": f"history not readable: {exc}"}
+    records, broken_line, parse_reason = _parse_jsonl(text)
+    if broken_line is not None:
+        return {"ok": False, "records": len(records), "broken_at": broken_line,
+                "reason": parse_reason}
     if not records:
         return {"ok": True, "records": 0, "broken_at": None}
     # Erster Datensatz ist die Wurzel der *verfolgten* Historie: sein prev_hash

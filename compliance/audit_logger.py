@@ -31,6 +31,27 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _parse_jsonl(text: str) -> tuple[list[dict[str, Any]], int | None, str | None]:
+    """Parst JSONL tolerant: liefert (entries, gebrochene_zeile, grund).
+
+    Eine abgeschnittene oder korrupte Zeile bricht nicht ab, sondern wird als
+    ``(entries_bis_dahin, zeilennummer, grund)`` gemeldet, damit ``verify()``
+    formal ``ok=false`` liefern kann.
+    """
+    entries: list[dict[str, Any]] = []
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError as exc:
+            return entries, line_no, f"corrupt JSON at line {line_no}: {exc.msg}"
+        if not isinstance(parsed, dict):
+            return entries, line_no, f"corrupt JSON at line {line_no}: expected object"
+        entries.append(parsed)
+    return entries, None, None
+
+
 def read_entries(path: str | Path | None = None) -> list[dict[str, Any]]:
     p = Path(path or DEFAULT_PATH)
     if not p.exists():
@@ -82,7 +103,15 @@ class AuditLogger:
         if not self.path.exists():
             return {"ok": False, "entries": 0, "broken_at": None,
                     "reason": f"Audit-Log-Datei fehlt: {self.path}"}
-        entries = read_entries(self.path)
+        try:
+            text = self.path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            return {"ok": False, "entries": 0, "broken_at": None,
+                    "reason": f"Audit-Log nicht lesbar: {exc}"}
+        entries, broken_line, parse_reason = _parse_jsonl(text)
+        if broken_line is not None:
+            return {"ok": False, "entries": len(entries), "broken_at": broken_line,
+                    "reason": parse_reason}
         anchor = None
         if self.anchor_path.exists():
             try:
