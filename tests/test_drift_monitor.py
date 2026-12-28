@@ -1,6 +1,16 @@
 from __future__ import annotations
 
-from core.config import HysteresisConfig, MetricThreshold, RelevanceConfig, Thresholds, WindowConfig
+import pytest
+from pydantic import ValidationError
+
+from core.config import (
+    HysteresisConfig,
+    MetricThreshold,
+    RelevanceConfig,
+    Thresholds,
+    WindowConfig,
+    load_thresholds,
+)
 from core.models import AnswerStatus, GateState, RetrievalRecord
 from monitoring.drift_monitor import evaluate_metric, evaluate_records
 
@@ -127,3 +137,57 @@ def test_unmatched_metric_config_returns_baseline():
     snap = evaluate_records(_recs(1.0, n=1), th)
     assert snap.state == GateState.BASELINE
     assert snap.window_n == 1
+
+
+def test_shipped_thresholds_yaml_loads():
+    th = load_thresholds()
+    assert "retrieval_similarity" in th.metrics
+    assert th.metrics["retrieval_similarity"].direction == "below"
+    assert th.metrics["retrieval_similarity"].critical < th.metrics["retrieval_similarity"].warn
+    assert th.metrics["refusal_rate"].warn < th.metrics["refusal_rate"].critical
+
+
+def test_below_direction_rejects_inverted_thresholds():
+    # direction=below: critical 0.70 > warn 0.50 wuerde die Zustandslogik invertieren.
+    with pytest.raises(ValidationError):
+        MetricThreshold(warn=0.50, critical=0.70, direction="below")
+
+
+def test_above_direction_rejects_inverted_thresholds():
+    with pytest.raises(ValidationError):
+        MetricThreshold(warn=0.70, critical=0.50, direction="above")
+
+
+def test_equal_thresholds_rejected():
+    with pytest.raises(ValidationError):
+        MetricThreshold(warn=0.50, critical=0.50, direction="below")
+    with pytest.raises(ValidationError):
+        MetricThreshold(warn=0.50, critical=0.50, direction="above")
+
+
+def test_low_bound_rejects_inverted_order():
+    with pytest.raises(ValidationError):
+        MetricThreshold(warn=0.30, critical=0.50, direction="above",
+                        warn_low=0.05, critical_low=0.10)
+
+
+def test_low_bound_valid_order_and_zero_default_accepted():
+    spec = MetricThreshold(warn=0.30, critical=0.50, direction="above",
+                           warn_low=0.10, critical_low=0.05)
+    assert spec.critical_low < spec.warn_low
+    # 0.0/0.0 ist der Default "keine Untergrenze" und bleibt gueltig.
+    spec2 = MetricThreshold(warn=0.30, critical=0.50, direction="above",
+                            warn_low=0.0, critical_low=0.0)
+    assert spec2.warn_low == 0.0 and spec2.critical_low == 0.0
+
+
+def test_invalid_thresholds_rejected_through_config_load(tmp_path):
+    bad = tmp_path / "thresholds.yaml"
+    bad.write_text(
+        "window:\n  size: 50\n"
+        "metrics:\n"
+        "  groundedness:\n    warn: 0.50\n    critical: 0.70\n    direction: below\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValidationError):
+        load_thresholds(bad)

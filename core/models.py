@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 def utcnow() -> datetime:
@@ -102,6 +102,40 @@ class MetricThreshold(BaseModel):
     direction: Literal["below", "above"] = "below"
     warn_low: float | None = None
     critical_low: float | None = None
+
+    @model_validator(mode="after")
+    def _check_ordering(self) -> "MetricThreshold":
+        """Erzwingt eine Ordnung, die zur Bewertungsrichtung passt.
+
+        Sonst wuerde eine vertauschte Schwelle still laden und die
+        Zustandslogik des Gates invertieren.
+        """
+        if self.direction == "below":
+            # niedrig = schlechter -> critical muss unter warn liegen
+            if self.critical >= self.warn:
+                raise ValueError(
+                    f"direction=below verlangt critical < warn (warn={self.warn}, critical={self.critical})"
+                )
+        else:
+            # hoch = schlechter -> warn muss unter critical liegen
+            if self.warn >= self.critical:
+                raise ValueError(
+                    f"direction=above verlangt warn < critical (warn={self.warn}, critical={self.critical})"
+                )
+        # Untergrenze (Gegenrichtung): nur aktiv, wenn beide > 0 gesetzt sind
+        # (0.0 = Default "keine Untergrenze" laut thresholds.yaml).
+        if (
+            self.warn_low is not None
+            and self.critical_low is not None
+            and self.warn_low > 0.0
+            and self.critical_low > 0.0
+            and self.critical_low >= self.warn_low
+        ):
+            raise ValueError(
+                "Untergrenze verlangt critical_low < warn_low "
+                f"(warn_low={self.warn_low}, critical_low={self.critical_low})"
+            )
+        return self
 
 
 class WindowMetrics(BaseModel):
