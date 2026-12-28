@@ -5,7 +5,7 @@ provider: ollama-local
 version: "1.0.0"
 embedding_model: bge-m3
 embedding_dim: 1024
-prompt_sha256: ""            # wird zur Laufzeit aus dem System-Prompt berechnet
+prompt_sha256: ""            # manuell pflegen (64-Hex-SHA256 des System-Prompts); leer = nicht gesetzt
 approved: true
 approved_by: "operator:frank"
 approved_at: "2026-12-01"
