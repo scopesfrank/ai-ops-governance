@@ -67,6 +67,35 @@ def test_low_bound_triggers_hallucination_risk():
     assert ev.state == GateState.CLOSED  # Abfall unter critical_low
 
 
+def test_zero_low_bound_is_disabled_even_with_hysteresis():
+    # Default-Spec: warn_low/critical_low = 0.0 -> keine Untergrenze.
+    # Vorher DEGRADED (Offset 0.05) darf refusal_rate=0.0 nicht nach CLOSED kippen.
+    spec = TH.metrics["refusal_rate"]
+    assert spec.warn_low == 0.0 and spec.critical_low == 0.0
+    ev = evaluate_metric("refusal_rate", 0.0, spec, GateState.DEGRADED, 0.05)
+    assert ev.state != GateState.CLOSED
+    assert ev.state == GateState.OPEN
+
+
+def test_zero_low_bound_matches_no_prev_state():
+    spec = TH.metrics["refusal_rate"]
+    ev_closed_prev = evaluate_metric("refusal_rate", 0.0, spec, GateState.DEGRADED, 0.05)
+    ev_no_prev = evaluate_metric("refusal_rate", 0.0, spec, None, 0.05)
+    assert ev_closed_prev.state == ev_no_prev.state
+
+
+def test_enabled_low_bound_keeps_hysteresis_offset():
+    # Explizit > 0 gesetzte Untergrenze muss weiter mit Offset arbeiten.
+    spec = MetricThreshold(warn=0.30, critical=0.50, direction="above",
+                           warn_low=0.10, critical_low=0.05)
+    # warn_low+offset=0.15, critical_low+offset=0.10 -> 0.08 < 0.10 -> CLOSED
+    ev = evaluate_metric("refusal_rate", 0.08, spec, GateState.DEGRADED, 0.05)
+    assert ev.state == GateState.CLOSED
+    # ohne Vorzustand: 0.08 > critical_low 0.05 und < warn_low 0.10 -> DEGRADED
+    ev2 = evaluate_metric("refusal_rate", 0.08, spec, None, 0.05)
+    assert ev2.state == GateState.DEGRADED
+
+
 def test_baseline_without_data():
     snap = evaluate_records([], TH)
     assert snap.state == GateState.BASELINE

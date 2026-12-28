@@ -56,6 +56,21 @@ def _low_bound_state(value: float, warn_low: float, critical_low: float, offset:
     return GateState.OPEN
 
 
+def _low_bound_enabled(spec: MetricThreshold) -> bool:
+    """Untergrenze gilt nur, wenn beide Schwellen explizit > 0 gesetzt sind.
+
+    0.0 ist der Default in ``config/thresholds.yaml`` und bedeutet "keine
+    Untergrenze": eine Rate von 0.0 ist fuer sich genommen gesund und darf
+    nicht durch den Hysterese-Offset in DEGRADED/CLOSED kippen.
+    """
+    return (
+        spec.warn_low is not None
+        and spec.critical_low is not None
+        and spec.warn_low > 0.0
+        and spec.critical_low > 0.0
+    )
+
+
 def evaluate_metric(
     name: str,
     value: float,
@@ -65,11 +80,12 @@ def evaluate_metric(
 ) -> MetricEvaluation:
     offset = margin if prev_state in _DEGRADED_OR_WORSE else 0.0
     states = [_bound_state(value, spec.warn, spec.critical, spec.direction, offset)]
-    if spec.warn_low is not None and spec.critical_low is not None:
+    low_enabled = _low_bound_enabled(spec)
+    if low_enabled:
         states.append(_low_bound_state(value, spec.warn_low, spec.critical_low, offset))
     state = worst_state(states)
     reason = f"{name}={value:.3f} -> {state.value} (warn={spec.warn}, crit={spec.critical}"
-    if spec.warn_low is not None:
+    if low_enabled:
         reason += f", low={spec.critical_low}..{spec.warn_low}"
     reason += ")"
     return MetricEvaluation(
