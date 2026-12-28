@@ -55,7 +55,7 @@ CORPUS: list[Doc] = [
         text="Der Server SRV-01 hat 64 GB RAM. Das interne LAN nutzt das Subnetz 10.0.0.0/24.",
         access_group="all",
         acl=["all"],
-        keywords=_kw("server", "srv", "srv-01", "01", "ram", "64", "interne", "lan", "subnetz", "[IP]/24", "netzwerk"),
+        keywords=_kw("server", "srv", "srv-01", "01", "ram", "64", "interne", "lan", "subnetz", "10.0.0.0/24", "netzwerk"),
     ),
     Doc(
         chunk_id="c-sich-1",
