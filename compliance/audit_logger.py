@@ -79,6 +79,9 @@ class AuditLogger:
 
     def verify(self) -> dict[str, Any]:
         """Prueft Anker und Hash-Kette; liefert ok/entries/broken_at."""
+        if not self.path.exists():
+            return {"ok": False, "entries": 0, "broken_at": None,
+                    "reason": f"Audit-Log-Datei fehlt: {self.path}"}
         entries = read_entries(self.path)
         anchor = None
         if self.anchor_path.exists():
