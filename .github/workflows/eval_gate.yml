@@ -8,15 +8,21 @@ on:
     paths:
       - "config/model_manifest.yaml"
       - "config/thresholds.yaml"
-      - "evals/**"
+      - "core/config.py"
       - "core/mock_rag.py"
       - "core/models.py"
+      - "evals/**"
+      - "monitoring/**"
   push:
     branches: ["main"]
     paths:
       - "config/model_manifest.yaml"
       - "config/thresholds.yaml"
+      - "core/config.py"
+      - "core/mock_rag.py"
+      - "core/models.py"
       - "evals/**"
+      - "monitoring/**"
 
 permissions:
   contents: read
@@ -26,8 +32,8 @@ jobs:
     name: Eval-Gate gegen Baseline
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
       - name: Install dependencies
@@ -36,7 +42,7 @@ jobs:
         run: python evals/run_eval.py
       - name: Baseline hochladen (bei Regression zur Analyse)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4
         with:
           name: eval-baseline
           path: evals/baseline_scores.json

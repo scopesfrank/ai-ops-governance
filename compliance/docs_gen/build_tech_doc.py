@@ -36,18 +36,25 @@ HERE = Path(__file__).resolve().parent
 DEFAULT_OUT = ROOT / "runtime" / "reports" / "annex_iv_technical_documentation.md"
 
 
-_GIT_CANDIDATES = (
-    os.environ.get("GIT_EXE"),
-    shutil.which("git.exe"),
-    r"C:\Program Files\Git\cmd\git.exe",
-    r"C:\Program Files\Git\bin\git.exe",
-)
+def _git_candidates() -> tuple[str | None, ...]:
+    """Kandidaten je Aufruf bestimmen (PATH kann sich zur Laufzeit aendern).
+
+    ``shutil.which("git")`` deckt Linux/macOS-CI ab, ``git.exe`` und die
+    Windows-Pfade den lokalen Windows-Arbeitsplatz.
+    """
+    return (
+        os.environ.get("GIT_EXE"),
+        shutil.which("git"),
+        shutil.which("git.exe"),
+        r"C:\Program Files\Git\cmd\git.exe",
+        r"C:\Program Files\Git\bin\git.exe",
+    )
 
 
 def _git_bin() -> str | None:
-    """Erster *ausfuehrbarer* git.exe-Kandidat (Shims, die CreateProcess
+    """Erster *ausfuehrbarer* git-Kandidat (Shims, die CreateProcess
     verweigert, werden durch einen echten --version-Test aussortiert)."""
-    for cand in _GIT_CANDIDATES:
+    for cand in _git_candidates():
         if not cand or not Path(cand).is_file():
             continue
         try:
@@ -91,13 +98,10 @@ def _eval_scores(path: Path | None = None) -> dict:
 
 
 def _incident_stats(incidents_dir: Path | None = None) -> dict:
+    from compliance.pmm_reporter import collect_incidents
+
     d = incidents_dir or (ROOT / "incidents")
-    items = []
-    for p in sorted(Path(d).rglob("INC-*.json")):
-        try:
-            items.append(json.loads(p.read_text(encoding="utf-8")))
-        except Exception:  # noqa: BLE001
-            continue
+    items = collect_incidents(d)
     return {"count": len(items), "items": items}
 
 

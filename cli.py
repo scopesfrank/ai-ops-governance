@@ -89,7 +89,12 @@ def eval_cmd(update_baseline: bool = False) -> None:
     from evals import run_eval
 
     argv = ["--update-baseline"] if update_baseline else []
-    raise typer.Exit(code=run_eval.main(argv))
+    try:
+        code = run_eval.main(argv)
+    except ValueError as exc:
+        typer.echo(f"FEHLER: {exc}", err=True)
+        raise typer.Exit(code=2)
+    raise typer.Exit(code=code)
 
 
 @app.command("sim")
@@ -151,7 +156,11 @@ def triage_cmd(severity: str = typer.Option(..., "--severity", "-s"),
                description: str = "", incident_id: str = "") -> None:
     from compliance.incident_triage import triage
 
-    res = triage(severity, [], description=description, incident_id=incident_id or None)
+    try:
+        res = triage(severity, [], description=description, incident_id=incident_id or None)
+    except ValueError as exc:
+        typer.echo(f"FEHLER: {exc}", err=True)
+        raise typer.Exit(code=2)
     typer.echo(f"severity={res['severity']} reportable={res['reportable']} "
                f"deadline_days={res['deadline_days']} filing_deadline={res['filing_deadline']}")
     typer.echo(res["draft"])
@@ -161,7 +170,12 @@ def triage_cmd(severity: str = typer.Option(..., "--severity", "-s"),
 def docs_build(out: str = str(RUNTIME_DIR / "reports" / "annex_iv_technical_documentation.md")) -> None:
     from compliance.docs_gen.build_tech_doc import build
 
-    typer.echo(f"DOC={build(out_path=out)}")
+    try:
+        target = build(out_path=out)
+    except ValueError as exc:
+        typer.echo(f"FEHLER: {exc}", err=True)
+        raise typer.Exit(code=2)
+    typer.echo(f"DOC={target}")
 
 
 if __name__ == "__main__":

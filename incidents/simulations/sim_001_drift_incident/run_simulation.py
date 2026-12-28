@@ -181,6 +181,27 @@ def _render_postmortem(out_dir: Path, triage: dict, incident: dict, new_case: di
     return target
 
 
+def _golden_with_case(base_text: str, case: dict) -> tuple[str, bool]:
+    """Haengt ``case`` nur an, wenn seine ID noch nicht im Golden Set steht.
+
+    Liefert ``(neuer_text, id_bereits_vorhanden)``. Prueft die IDs ueber alle
+    JSONL-Zeilen, damit weder die out-Kopie noch das Original Dubletten erhaelt.
+    """
+    existing_ids: set[str] = set()
+    for line in base_text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            existing_ids.add(str(json.loads(line).get("id")))
+        except (json.JSONDecodeError, AttributeError):
+            continue
+    if str(case.get("id")) in existing_ids:
+        return base_text, True
+    new_text = base_text.rstrip("\n") + "\n" + json.dumps(case) + "\n"
+    return new_text, False
+
+
 def run(out_dir: Path, apply_golden: bool = False) -> dict:
     out_dir = Path(out_dir)
     _prepare_out(out_dir)
@@ -220,14 +241,13 @@ def run(out_dir: Path, apply_golden: bool = False) -> dict:
     )
     gate_open_after = gate_bridge.read_gate_state(gate_path)
 
-    # 5. Postmortem + neuer Regressionstest
-    added = apply_golden
-    new_cases_text = GOLDEN.read_text(encoding="utf-8").rstrip("\n") + "\n" + json.dumps(_NEW_CASE) + "\n"
+    # 5. Postmortem + neuer Regressionstest (ID wird vor jedem Anhaengen geprueft)
+    base_text = GOLDEN.read_text(encoding="utf-8")
+    new_cases_text, case_present = _golden_with_case(base_text, _NEW_CASE)
     (out_dir / "golden_set.jsonl").write_text(new_cases_text, encoding="utf-8")
-    if apply_golden:
-        existing = GOLDEN.read_text(encoding="utf-8")
-        if _NEW_CASE["id"] not in existing:
-            GOLDEN.write_text(new_cases_text, encoding="utf-8")
+    added = bool(apply_golden and not case_present)
+    if added:
+        GOLDEN.write_text(new_cases_text, encoding="utf-8")
     postmortem = _render_postmortem(out_dir, triage, incident, _NEW_CASE, added)
 
     verify = logger.verify()

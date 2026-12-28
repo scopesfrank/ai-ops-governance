@@ -19,6 +19,20 @@ _AUDIT = RUNTIME_DIR / "logs" / "audit.jsonl"
 _INCIDENTS = RUNTIME_DIR.parent / "incidents"  # incidents/ im Repo
 _REPORTS = RUNTIME_DIR / "reports"
 
+# Versionierte, deterministische Referenz-Incidents. Die Simulationsartefakte
+# unter incidents/simulations/**/out/ sind gitignoriert und in CI nicht
+# vorhanden; damit PMM-Bericht und Anhang-IV-Doku reproduzierbar dieselbe
+# Incident-Statistik zeigen, dient dieser Datensatz als Fallback.
+REFERENCE_INCIDENTS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "INC-001",
+        "title": "Retrieval-Drift - Gate CLOSED",
+        "severity": "SEV-2",
+        "status": "investigating",
+        "origin": "sim_001_drift_incident (Referenz-Fixture)",
+    },
+)
+
 
 def _metric_stats(db_path: Path) -> dict[str, Any]:
     if not Path(db_path).exists():
@@ -51,16 +65,23 @@ def _override_quota(audit_path: Path) -> dict[str, int]:
     return {"audit_entries": total, "human_overrides": len(overrides), "gate_changes": len(resets)}
 
 
-def _collect_incidents(incidents_dir: Path) -> list[dict[str, Any]]:
+def collect_incidents(incidents_dir: Path | str | None = None) -> list[dict[str, Any]]:
+    """Sammelt ``INC-*.json`` (rekursiv); faellt auf die versionierte Fixture zurueck."""
     out: list[dict[str, Any]] = []
-    if not Path(incidents_dir).exists():
-        return out
-    for p in sorted(Path(incidents_dir).rglob("INC-*.json")):
-        try:
-            out.append(json.loads(p.read_text(encoding="utf-8")))
-        except Exception:  # noqa: BLE001
-            continue
+    p = Path(incidents_dir) if incidents_dir is not None else None
+    if p is not None and p.exists():
+        for f in sorted(p.rglob("INC-*.json")):
+            try:
+                out.append(json.loads(f.read_text(encoding="utf-8")))
+            except Exception:  # noqa: BLE001
+                continue
+    if not out:
+        out = [dict(inc) for inc in REFERENCE_INCIDENTS]
     return out
+
+
+def _collect_incidents(incidents_dir: Path) -> list[dict[str, Any]]:
+    return collect_incidents(incidents_dir)
 
 
 def build_report(

@@ -19,6 +19,30 @@ from core.models import AnswerStatus, RetrievalRecord, utcnow
 SIBLING_REPO = ROOT.parent / "local-rag-rbac"
 
 
+def _hit_chunk_id(hit) -> str | None:
+    """Chunk-ID eines Retrieval-Hits robust lesen (Objekt oder dict).
+
+    Unterstuetzt ``hit.chunk_id``/``hit.id`` sowie ``chunk_id``/``id`` in
+    dictfoermigen Hits; fehlende Werte werden uebersprungen.
+    """
+    if isinstance(hit, dict):
+        value = hit.get("chunk_id", hit.get("id"))
+    else:
+        value = getattr(hit, "chunk_id", None)
+        if value is None:
+            value = getattr(hit, "id", None)
+    return None if value is None else str(value)
+
+
+def _hit_score(hit) -> float:
+    """Score eines Retrieval-Hits robust lesen (Objekt oder dict)."""
+    if isinstance(hit, dict):
+        value = hit.get("score", 0.0)
+    else:
+        value = getattr(hit, "score", 0.0)
+    return round(float(value or 0.0), 4)
+
+
 class MockBackend:
     """Deterministisches Backend (Fixtures) - Default fuer lokale Laeufe."""
 
@@ -77,9 +101,9 @@ class SiblingRepoBackend:
         return {
             "status": result["status"],
             "answer": result["answer"],
-            "scores": [round(float(h.score), 4) for h in hits],
+            "scores": [_hit_score(h) for h in hits],
             "sources": result.get("sources", []),
-            "chunk_ids": [],
+            "chunk_ids": [cid for cid in (_hit_chunk_id(h) for h in hits) if cid is not None],
             "grounded": result.get("grounded", True),
         }
 
