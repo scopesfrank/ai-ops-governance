@@ -100,3 +100,30 @@ def test_baseline_without_data():
     snap = evaluate_records([], TH)
     assert snap.state == GateState.BASELINE
     assert not snap.action_authorized
+
+
+def test_empty_metric_config_returns_baseline():
+    th = Thresholds(
+        window=WindowConfig(size=50),
+        relevance=RelevanceConfig(cutoff=0.45),
+        metrics={},
+        hysteresis=HysteresisConfig(recovery_margin=0.05),
+    )
+    snap = evaluate_records(_recs(1.0, n=1), th)
+    assert snap.state == GateState.BASELINE
+    assert snap.window_n == 1
+    assert not snap.action_authorized
+    assert not snap.hard_block
+    assert snap.metrics == []
+
+
+def test_unmatched_metric_config_returns_baseline():
+    th = Thresholds(
+        window=WindowConfig(size=50),
+        relevance=RelevanceConfig(cutoff=0.45),
+        metrics={"unknown_metric": MetricThreshold(warn=0.5, critical=0.3, direction="below")},
+        hysteresis=HysteresisConfig(recovery_margin=0.05),
+    )
+    snap = evaluate_records(_recs(1.0, n=1), th)
+    assert snap.state == GateState.BASELINE
+    assert snap.window_n == 1

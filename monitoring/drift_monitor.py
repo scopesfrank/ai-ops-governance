@@ -128,6 +128,13 @@ def evaluate_records(
             evaluate_metric(name, values[name], spec, prev_states.get(name), thresholds.hysteresis.recovery_margin)
         )
 
+    if not evals:
+        return GateSnapshot(
+            state=GateState.BASELINE, action_authorized=False, hard_block=False,
+            reason="no metric configuration (BASELINE)", metrics=[],
+            window_size=wsize, window_n=len(records),
+        )
+
     state = worst_state([e.state for e in evals])
     if state == GateState.OPEN:
         reason = "all metrics healthy -> OPEN"
