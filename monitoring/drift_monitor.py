@@ -22,6 +22,7 @@ from core.models import (
     MetricEvaluation,
     MetricThreshold,
     RetrievalRecord,
+    WindowMetrics,
     worst_state,
 )
 from monitoring import gate_bridge
@@ -185,12 +186,16 @@ class DriftMonitor:
                 """CREATE TABLE IF NOT EXISTS metric_samples (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
                     ts TEXT, n INTEGER, retrieval_similarity REAL, cutoff_hit_rate REAL,
-                    groundedness REAL, refusal_rate REAL, answered_rate REAL,
-                    mean_latency_ms REAL, gate_state TEXT
+                    groundedness REAL, refusal_rate REAL, error_rate REAL,
+                    answered_rate REAL, mean_latency_ms REAL, gate_state TEXT
                 )"""
             )
+            # Migration: aeltere DBs kennen die Spalte error_rate noch nicht.
+            cols = {row[1] for row in c.execute("PRAGMA table_info(metric_samples)").fetchall()}
+            if "error_rate" not in cols:
+                c.execute("ALTER TABLE metric_samples ADD COLUMN error_rate REAL DEFAULT 0.0")
             c.execute(
-                "CREATE TABLE IF NOT EXISTS gate_metric_state (metric TEXT PRIMARY KEY, state TEXT, updated_ts TEXT)"
+                """CREATE TABLE IF NOT EXISTS gate_metric_state (metric TEXT PRIMARY KEY, state TEXT, updated_ts TEXT)"""
             )
 
     def add_record(self, rec: RetrievalRecord) -> int:
@@ -245,15 +250,22 @@ class DriftMonitor:
                     (e.name, e.state.value),
                 )
 
-    def _save_sample(self, snapshot: GateSnapshot, metrics_n: int) -> None:
+    def _save_sample(self, snapshot: GateSnapshot, window: WindowMetrics) -> None:
+        """Persistiert die echten Fensterkennzahlen (nicht nur die Threshold-Metriken)."""
         with self._conn() as c:
-            vals = {e.name: e.value for e in snapshot.metrics}
             c.execute(
                 "INSERT INTO metric_samples (ts, n, retrieval_similarity, cutoff_hit_rate, groundedness,"
-                " refusal_rate, answered_rate, mean_latency_ms, gate_state) VALUES (datetime('now'),?,?,?,?,?,?,?,?)",
+                " refusal_rate, error_rate, answered_rate, mean_latency_ms, gate_state)"
+                " VALUES (datetime('now'),?,?,?,?,?,?,?,?,?)",
                 (
-                    snapshot.window_n, vals.get("retrieval_similarity", 0.0), 0.0,
-                    vals.get("groundedness", 0.0), vals.get("refusal_rate", 0.0), 0.0, 0.0,
+                    window.n,
+                    window.retrieval_similarity,
+                    window.cutoff_hit_rate,
+                    window.groundedness,
+                    window.refusal_rate,
+                    window.error_rate,
+                    window.answered_rate,
+                    window.mean_latency_ms,
                     snapshot.state.value,
                 ),
             )
@@ -264,8 +276,9 @@ class DriftMonitor:
             records, self.thresholds, prev_states=self._prev_states(),
             window_size=self.thresholds.window.size,
         )
+        window = compute_window_metrics(records, cutoff=self.thresholds.relevance.cutoff)
         self._save_states(snapshot.metrics)
-        self._save_sample(snapshot, len(records))
+        self._save_sample(snapshot, window)
         if update_gate:
             gate_bridge.write_gate_state(snapshot, path=self.gate_path, key_path=self.key_path)
         return snapshot

@@ -46,6 +46,9 @@ def triage(
         occurred = datetime.now(timezone.utc)
     if occurred.tzinfo is None:
         occurred = occurred.replace(tzinfo=timezone.utc)
+    # Zeitzonen-Offsets (z. B. +02:00) nach UTC normalisieren, bevor "Z"
+    # formatiert wird; sonst steht die lokale Uhrzeit faelschlich als UTC da.
+    occurred = occurred.astimezone(timezone.utc)
     deadline = occurred + timedelta(days=rule.deadline_days)
 
     draft = _render_draft(rule, triggers, occurred, deadline, description, incident_id, affected_system)

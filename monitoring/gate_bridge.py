@@ -136,9 +136,24 @@ def verify_history(
     path: str | Path | None = None,
     key: bytes | None = None,
     key_path: str | Path | None = None,
+    gate_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Prueft die *vollstaendige* Gate-Contract-Historie (Hash-Kette + Signaturen)."""
+    """Prueft die *vollstaendige* Gate-Contract-Historie (Hash-Kette + Signaturen).
+
+    Erkannt werden (jeweils ``ok=False``):
+    - nicht lesbare Historie
+    - korrupte/abgeschnittene JSON-Zeile (halb geschriebener Datensatz)
+    - Datei endet nicht mit newline: der letzte Append wurde nicht
+      abgeschlossen (Tail abgeschnitten). ``write_gate_state`` beendet jeden
+      Datensatz mit ``\\n``, ein fehlendes newline ist daher ein Abbruchsignal.
+    - Luecke in der ``sequence``-Folge (fehlende Zwischendatensaetze)
+    - ``prev_hash``-Bruch oder ungueltige Signatur/Hash
+    - fehlender letzter Contract: ``gate_state.json`` neben der Historie (oder
+      ``gate_path``) hat eine hoehere Sequenz, als die Historie zuletzt
+      enthaelt, bzw. bei gleicher Sequenz einen anderen Hash.
+    """
     p = Path(path) if path else Path(DEFAULT_GATE_PATH).with_name("gate_history.jsonl")
+    gp = Path(gate_path) if gate_path else p.with_name("gate_state.json")
     key_bytes = key or load_or_create_key(key_path or DEFAULT_KEY_PATH)
     if not p.exists():
         return {"ok": True, "records": 0, "broken_at": None, "reason": "no history"}
@@ -151,20 +166,52 @@ def verify_history(
     if broken_line is not None:
         return {"ok": False, "records": len(records), "broken_at": broken_line,
                 "reason": parse_reason}
+    if text and not text.endswith("\n"):
+        last_line = len(text.splitlines())
+        return {"ok": False, "records": len(records), "broken_at": last_line,
+                "reason": f"history truncated: line {last_line} does not end with newline"}
     if not records:
         return {"ok": True, "records": 0, "broken_at": None}
     # Erster Datensatz ist die Wurzel der *verfolgten* Historie: sein prev_hash
     # darf auf einen frueheren (nicht mehr vorliegenden) Contract zeigen. Bei
     # einem frischen Verzeichnis ist er "" (echter Genesis). Ab da streng.
     prev = records[0].get("prev_hash", "")
+    prev_seq: int | None = None
     for r in records:
+        seq = r.get("sequence")
+        if prev_seq is not None and seq != prev_seq + 1:
+            return {"ok": False, "records": len(records), "broken_at": seq,
+                    "reason": f"sequence gap: expected {prev_seq + 1}, got {seq}"}
         if r.get("prev_hash") != prev:
-            return {"ok": False, "records": len(records), "broken_at": r.get("sequence"),
-                    "reason": f"prev_hash mismatch at sequence {r.get('sequence')}"}
+            return {"ok": False, "records": len(records), "broken_at": seq,
+                    "reason": f"prev_hash mismatch at sequence {seq}"}
         if not verify_contract(r, key_bytes):
-            return {"ok": False, "records": len(records), "broken_at": r.get("sequence"),
-                    "reason": f"signature/hash invalid at sequence {r.get('sequence')}"}
+            return {"ok": False, "records": len(records), "broken_at": seq,
+                    "reason": f"signature/hash invalid at sequence {seq}"}
         prev = r.get("hash", "")
+        prev_seq = seq if isinstance(seq, int) else prev_seq
+    # Abgleich mit dem aktuellen Contract: der letzte geschriebene Zustand muss
+    # in der Historie angekommen sein.
+    if gp.exists():
+        try:
+            current = read_gate_state(gp)
+        except (OSError, json.JSONDecodeError) as exc:
+            return {"ok": False, "records": len(records), "broken_at": None,
+                    "reason": f"gate state not readable: {exc}"}
+        cur_seq = current.get("sequence", 0)
+        last = records[-1]
+        last_seq = last.get("sequence", 0)
+        if cur_seq > last_seq:
+            return {"ok": False, "records": len(records), "broken_at": cur_seq,
+                    "reason": f"missing contract in history: sequence {cur_seq} not recorded "
+                              f"(history ends at sequence {last_seq})"}
+        if cur_seq < last_seq:
+            return {"ok": False, "records": len(records), "broken_at": last_seq,
+                    "reason": f"gate state behind history: state sequence {cur_seq} < "
+                              f"history sequence {last_seq}"}
+        if current.get("hash") != last.get("hash"):
+            return {"ok": False, "records": len(records), "broken_at": cur_seq,
+                    "reason": f"history head hash differs from gate state at sequence {cur_seq}"}
     return {"ok": True, "records": len(records), "broken_at": None}
 
 

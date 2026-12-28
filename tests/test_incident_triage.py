@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -40,3 +40,25 @@ def test_draft_is_prefilled():
     assert "Art. 73" in res["draft"]
     assert "INC-001" in res["draft"]
     assert "Drift erkannt" in res["draft"]
+
+
+def test_offset_string_normalized_to_utc():
+    # 10:00+02:00 entspricht 08:00Z, nicht 10:00Z.
+    res = triage("SEV-2", ["gate_closed"], occurred_at="2026-01-01T10:00:00+02:00")
+    assert res["occurred_at"] == "2026-01-01T08:00:00Z"
+    assert res["filing_deadline"] == "2026-01-03T08:00:00Z"
+    assert "2026-01-01T08:00:00Z" in res["draft"]
+    assert "2026-01-01T10:00:00Z" not in res["draft"]
+
+
+def test_offset_datetime_normalized_to_utc():
+    tz_plus2 = timezone(timedelta(hours=2))
+    res = triage("SEV-1", ["retrieval_collapse"],
+                 occurred_at=datetime(2026, 1, 1, 10, 0, tzinfo=tz_plus2))
+    assert res["occurred_at"] == "2026-01-01T08:00:00Z"
+    assert res["filing_deadline"] == "2026-01-11T08:00:00Z"
+
+
+def test_negative_offset_normalized_to_utc():
+    res = triage("SEV-3", ["groundedness_drop"], occurred_at="2026-01-01T22:00:00-05:00")
+    assert res["occurred_at"] == "2026-01-02T03:00:00Z"

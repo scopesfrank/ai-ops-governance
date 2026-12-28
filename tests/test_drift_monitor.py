@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import json
+import sqlite3
+
 import pytest
 from pydantic import ValidationError
 
@@ -12,7 +15,9 @@ from core.config import (
     load_thresholds,
 )
 from core.models import AnswerStatus, GateState, RetrievalRecord
-from monitoring.drift_monitor import evaluate_metric, evaluate_records
+from monitoring import gate_bridge
+from monitoring.drift_monitor import DriftMonitor, evaluate_metric, evaluate_records
+from monitoring.metrics import compute_window_metrics
 
 TH = Thresholds(
     window=WindowConfig(size=50),
@@ -191,3 +196,137 @@ def test_invalid_thresholds_rejected_through_config_load(tmp_path):
     )
     with pytest.raises(ValidationError):
         load_thresholds(bad)
+
+
+# --- Persistenz DriftMonitor (#17, #91) -----------------------------------
+
+TH_SMALL = Thresholds(
+    window=WindowConfig(size=2),
+    relevance=RelevanceConfig(cutoff=0.45),
+    metrics=TH.metrics,
+    hysteresis=HysteresisConfig(recovery_margin=0.05),
+)
+
+
+def _monitor(tmp_path, thresholds=TH):
+    return DriftMonitor(
+        thresholds=thresholds,
+        db_path=tmp_path / "metrics.sqlite",
+        gate_path=tmp_path / "gate_state.json",
+        key_path=tmp_path / "gate.key",
+    )
+
+
+def _sample_row(tmp_path):
+    with sqlite3.connect(tmp_path / "metrics.sqlite") as c:
+        return c.execute(
+            "SELECT n, retrieval_similarity, cutoff_hit_rate, groundedness, refusal_rate,"
+            " error_rate, answered_rate, mean_latency_ms, gate_state"
+            " FROM metric_samples ORDER BY seq DESC LIMIT 1"
+        ).fetchone()
+
+
+def test_metric_samples_persist_real_values(tmp_path):
+    mon = _monitor(tmp_path)
+    recs = [
+        RetrievalRecord(query="q", status=AnswerStatus.ANSWERED, scores=[0.9, 0.5],
+                        grounded=True, latency_ms=100.0),
+        RetrievalRecord(query="q", status=AnswerStatus.ANSWERED, scores=[0.2],
+                        grounded=False, latency_ms=300.0),
+        RetrievalRecord(query="q", status=AnswerStatus.BLOCKED_NO_EVIDENCE, scores=[0.0],
+                        latency_ms=50.0),
+        RetrievalRecord(query="q", status=AnswerStatus.ERROR, scores=[], latency_ms=200.0),
+    ]
+    mon.add_records(recs)
+    snap = mon.evaluate(update_gate=False)
+    assert snap.state == GateState.CLOSED
+
+    expected = compute_window_metrics(recs, cutoff=0.45)
+    row = _sample_row(tmp_path)
+    assert list(row[:8]) == pytest.approx([
+        expected.n, expected.retrieval_similarity, expected.cutoff_hit_rate,
+        expected.groundedness, expected.refusal_rate, expected.error_rate,
+        expected.answered_rate, expected.mean_latency_ms,
+    ])
+    assert row[8] == snap.state.value
+    # Die frueher pauschal 0.0 gesetzten Werte sind jetzt echt:
+    assert row[2] == pytest.approx(0.25)  # cutoff_hit_rate (1 von 4 Anfragen komplett >= 0.45)
+    assert row[5] == pytest.approx(0.25)  # error_rate
+    assert row[6] == pytest.approx(0.5)  # answered_rate
+    assert row[7] == pytest.approx(162.5)  # mean_latency_ms
+
+
+def test_metric_samples_migration_adds_error_rate(tmp_path):
+    db = tmp_path / "metrics.sqlite"
+    with sqlite3.connect(db) as c:
+        c.execute(
+            """CREATE TABLE metric_samples (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts TEXT, n INTEGER, retrieval_similarity REAL, cutoff_hit_rate REAL,
+                groundedness REAL, refusal_rate REAL, answered_rate REAL,
+                mean_latency_ms REAL, gate_state TEXT
+            )"""
+        )
+    mon = _monitor(tmp_path)
+    mon.add_record(RetrievalRecord(query="q", status=AnswerStatus.ERROR, scores=[0.1]))
+    mon.evaluate(update_gate=False)
+
+    with sqlite3.connect(db) as c:
+        cols = {row[1] for row in c.execute("PRAGMA table_info(metric_samples)").fetchall()}
+    assert "error_rate" in cols
+    assert _sample_row(tmp_path)[5] == pytest.approx(1.0)
+
+
+def test_second_evaluate_uses_prev_states(tmp_path):
+    mon = _monitor(tmp_path, TH_SMALL)
+    mon.add_records(_recs(0.55, n=2))  # DEGRADED (warn 0.60, critical 0.50)
+    assert mon.evaluate(update_gate=False).state == GateState.DEGRADED
+    assert mon._prev_states()["retrieval_similarity"] == GateState.DEGRADED
+
+    # 0.62 > warn 0.60, aber < warn + recovery_margin (0.65): bleibt DEGRADED.
+    mon.add_records(_recs(0.62, n=2))
+    assert mon.evaluate(update_gate=False).state == GateState.DEGRADED
+
+    # 0.70 ueber der Hysterese-Marge: erholt sich nach OPEN.
+    mon.add_records(_recs(0.70, n=2))
+    assert mon.evaluate(update_gate=False).state == GateState.OPEN
+
+
+def test_gate_state_written_and_verified(tmp_path):
+    mon = _monitor(tmp_path, TH_SMALL)
+    mon.add_records(_recs(0.55, n=2))
+    snap = mon.evaluate()
+
+    gate_path = tmp_path / "gate_state.json"
+    assert gate_path.exists()
+    stored = gate_bridge.read_gate_state(gate_path)
+    assert stored["state"] == snap.state.value == "DEGRADED"
+    key = gate_bridge.load_or_create_key(tmp_path / "gate.key")
+    assert gate_bridge.verify_contract(stored, key) is True
+    hist = gate_bridge.verify_history(path=tmp_path / "gate_history.jsonl", key=key)
+    assert hist["ok"] is True
+
+
+def test_reload_after_restart_keeps_state_and_history(tmp_path):
+    mon1 = _monitor(tmp_path, TH_SMALL)
+    mon1.add_records(_recs(0.55, n=2))
+    mon1.evaluate()
+    mon1.add_records(_recs(0.70, n=2))
+    assert mon1.evaluate().state == GateState.OPEN
+
+    # "Neustart": neue Instanz auf derselben DB, Prev-State bleibt erhalten.
+    mon2 = _monitor(tmp_path, TH_SMALL)
+    with sqlite3.connect(tmp_path / "metrics.sqlite") as c:
+        n_samples = c.execute("SELECT COUNT(*) FROM metric_samples").fetchone()[0]
+        n_records = c.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+    assert n_samples == 2 and n_records == 4
+    assert mon2._prev_states()["retrieval_similarity"] == GateState.OPEN
+    assert len(mon2._load_window(TH_SMALL.window.size)) == 2
+
+    # Gate-Contract setzt die Sequenz nach Neustart fort.
+    stored = json.loads((tmp_path / "gate_state.json").read_text(encoding="utf-8"))
+    assert stored["sequence"] == 2
+    mon2.add_records(_recs(0.55, n=2))
+    assert mon2.evaluate().state == GateState.DEGRADED
+    stored = json.loads((tmp_path / "gate_state.json").read_text(encoding="utf-8"))
+    assert stored["sequence"] == 3

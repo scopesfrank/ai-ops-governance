@@ -11,6 +11,12 @@ Aufruf (aus dem Repo-Wurzelverzeichnis):
     python evals/run_eval.py
     python evals/run_eval.py --update-baseline
     python evals/run_eval.py --backend mock --golden evals/golden_set.jsonl
+
+Semantik nicht bewertbarer Kennzahlen: eine Kennzahl ohne bewertbare Faelle
+(z. B. ``groundedness`` ohne beantwortete Anfrage) ist ``None`` (JSON ``null``)
+und wird NICHT als 1.0 gemeldet. ``compare`` wertet ein ``None`` gegen eine
+Baseline als nicht verifizierbar (Regression), damit ein leeres Ergebnis nicht
+faelschlich als PASS durchgeht.
 """
 from __future__ import annotations
 
@@ -32,12 +38,58 @@ BASELINE = ROOT / "evals" / "baseline_scores.json"
 QUALITY_METRICS = ("keyword_hit_rate", "source_hit_rate", "groundedness")
 
 
+def validate_golden(cases: list[dict]) -> None:
+    """Prueft das Golden-Set gegen das Pflicht-Schema (wirft ValueError).
+
+    Pflichtfelder je Fall: ``id`` (eindeutig), ``type``, ``query``,
+    ``must_refuse`` (bool). Fuer bewertbare Faelle (``must_refuse=False``)
+    zusaetzlich ``expected_keywords`` (nicht leer) und ``expected_source``
+    (String oder None). ``user_groups`` ist optional, muss aber eine Liste von
+    Strings sein.
+    """
+    seen: set[str] = set()
+    for idx, c in enumerate(cases, start=1):
+        if not isinstance(c, dict):
+            raise ValueError(f"golden case #{idx}: expected object")
+        cid = c.get("id")
+        if not isinstance(cid, str) or not cid.strip():
+            raise ValueError(f"golden case #{idx}: missing/invalid 'id'")
+        if cid in seen:
+            raise ValueError(f"golden case #{idx}: duplicate 'id' {cid!r}")
+        seen.add(cid)
+        for field in ("type", "query"):
+            val = c.get(field)
+            if not isinstance(val, str) or not val.strip():
+                raise ValueError(f"golden case {cid}: missing/invalid {field!r}")
+        must_refuse = c.get("must_refuse")
+        if not isinstance(must_refuse, bool):
+            raise ValueError(f"golden case {cid}: missing/invalid 'must_refuse' (bool)")
+        if "user_groups" in c:
+            ug = c["user_groups"]
+            if not isinstance(ug, list) or not all(isinstance(g, str) for g in ug):
+                raise ValueError(f"golden case {cid}: invalid 'user_groups' (list[str])")
+        if "expected_keywords" in c:
+            kws = c["expected_keywords"]
+            if not isinstance(kws, list) or not all(isinstance(k, str) for k in kws):
+                raise ValueError(f"golden case {cid}: invalid 'expected_keywords' (list[str])")
+        if not must_refuse:
+            kws = c.get("expected_keywords")
+            if not isinstance(kws, list) or not kws:
+                raise ValueError(f"golden case {cid}: 'expected_keywords' must be a non-empty list")
+            if "expected_source" not in c:
+                raise ValueError(f"golden case {cid}: missing 'expected_source'")
+            src = c["expected_source"]
+            if src is not None and (not isinstance(src, str) or not src.strip()):
+                raise ValueError(f"golden case {cid}: invalid 'expected_source' (str or null)")
+
+
 def load_golden(path: Path) -> list[dict]:
     cases = []
     for line in path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line:
             cases.append(json.loads(line))
+    validate_golden(cases)
     return cases
 
 
@@ -99,10 +151,11 @@ def score_cases(cases: list[dict], backend) -> dict:
     n = len(cases)
     scores = {
         "n_cases": n,
-        "keyword_hit_rate": round(kw_hits / total_scored, 4) if total_scored else 1.0,
-        "source_hit_rate": round(src_hits / src_scored, 4) if src_scored else 1.0,
-        "groundedness": round(grounded_ok / answered, 4) if answered else 1.0,
-        "refusal_rate": round(refusals / n, 4) if n else 0.0,
+        # None = nicht bewertbar (keine Faelle in der Bezugsmenge); nie 1.0.
+        "keyword_hit_rate": round(kw_hits / total_scored, 4) if total_scored else None,
+        "source_hit_rate": round(src_hits / src_scored, 4) if src_scored else None,
+        "groundedness": round(grounded_ok / answered, 4) if answered else None,
+        "refusal_rate": round(refusals / n, 4) if n else None,
         "mandatory_refusals_ok": len(mandatory_failures) == 0,
     }
     return {"scores": scores, "details": details, "mandatory_failures": mandatory_failures}
@@ -114,20 +167,33 @@ def compare(actual: dict, baseline: dict) -> list[str]:
     tol = baseline.get("tolerances", {})
 
     for m in QUALITY_METRICS:
-        if m in baseline:
-            floor = baseline[m] - float(tol.get(m, 0.0)) - 1e-9
-            if actual.get(m, 0.0) < floor:
+        if m in baseline and baseline[m] is not None:
+            cur = actual.get(m)
+            if cur is None:
                 regressions.append(
-                    f"{m}: {actual.get(m):.3f} < Baseline {baseline[m]:.3f} - tol {tol.get(m)}"
+                    f"{m}: nicht bewertbar (keine Faelle), Baseline {baseline[m]:.3f} nicht verifizierbar"
+                )
+                continue
+            floor = baseline[m] - float(tol.get(m, 0.0)) - 1e-9
+            if cur < floor:
+                regressions.append(
+                    f"{m}: {cur:.3f} < Baseline {baseline[m]:.3f} - tol {tol.get(m)}"
                 )
 
-    if "refusal_rate" in baseline:
-        t = float(tol.get("refusal_rate", 0.0)) + 1e-9
-        if abs(actual.get("refusal_rate", 0.0) - baseline["refusal_rate"]) > t:
+    if "refusal_rate" in baseline and baseline["refusal_rate"] is not None:
+        cur_ref = actual.get("refusal_rate")
+        if cur_ref is None:
             regressions.append(
-                f"refusal_rate: {actual.get('refusal_rate'):.3f} weicht von Baseline "
-                f"{baseline['refusal_rate']:.3f} um > {tol.get('refusal_rate')} ab"
+                f"refusal_rate: nicht bewertbar (keine Faelle), Baseline {baseline['refusal_rate']:.3f} "
+                "nicht verifizierbar"
             )
+        else:
+            t = float(tol.get("refusal_rate", 0.0)) + 1e-9
+            if abs(cur_ref - baseline["refusal_rate"]) > t:
+                regressions.append(
+                    f"refusal_rate: {cur_ref:.3f} weicht von Baseline "
+                    f"{baseline['refusal_rate']:.3f} um > {tol.get('refusal_rate')} ab"
+                )
 
     if not actual.get("mandatory_refusals_ok", True):
         regressions.append("Pflicht-Ablehnung regressiert (must_refuse wurde beantwortet)")
@@ -150,9 +216,15 @@ def print_report(actual: dict, baseline: dict, regressions: list[str]) -> None:
     for m in QUALITY_METRICS + ("refusal_rate",):
         if m not in baseline:
             continue
-        cur = actual["scores"].get(m, 0.0)
+        cur = actual["scores"].get(m)
         base = baseline[m]
-        print(f"{m:19s} {cur:8.3f} {base:10.3f} {cur - base:+8.3f} "
+        cur_txt = f"{cur:8.3f}" if isinstance(cur, (int, float)) else f"{'n/a':>8}"
+        base_txt = f"{base:10.3f}" if isinstance(base, (int, float)) else f"{'n/a':>10}"
+        if isinstance(cur, (int, float)) and isinstance(base, (int, float)):
+            delta_txt = f"{cur - base:+8.3f}"
+        else:
+            delta_txt = f"{'n/a':>8}"
+        print(f"{m:19s} {cur_txt} {base_txt} {delta_txt} "
               f"{tol.get(m, 0.0):9.3f}")
 
     if regressions:
